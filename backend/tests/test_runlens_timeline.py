@@ -52,6 +52,38 @@ def test_timeline_maps_known_runtime_events_to_phases():
     assert "exit code 1" in timeline[3]["summary"]
 
 
+def test_timeline_preserves_subagent_model_caller_component():
+    events = [
+        _event(
+            1,
+            "llm.ai.response",
+            "message",
+            {"type": "ai", "content": "found source"},
+            {"caller": "subagent:research"},
+        )
+    ]
+
+    timeline = build_timeline(events)
+
+    assert timeline[0]["component"] == "subagent:research"
+
+
+def test_timeline_preserves_middleware_model_caller_component():
+    events = [
+        _event(
+            1,
+            "llm.ai.response",
+            "message",
+            {"type": "ai", "content": "summary"},
+            {"caller": "middleware:summarize"},
+        )
+    ]
+
+    timeline = build_timeline(events)
+
+    assert timeline[0]["component"] == "middleware:summarize"
+
+
 def test_timeline_keeps_unknown_events_without_crashing():
     events = [_event(1, "custom.future.event", "future", {"x": 1})]
 

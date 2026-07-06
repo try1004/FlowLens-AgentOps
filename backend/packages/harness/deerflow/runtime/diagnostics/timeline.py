@@ -60,7 +60,7 @@ def _status_for(event_type: str, phase: TimelinePhase, category: str) -> Timelin
 
 def _component_for(event_type: str, phase: TimelinePhase, content: Any, metadata: dict[str, Any]) -> str:
     if phase == "model":
-        return str(metadata.get("model") or metadata.get("agent") or "lead_agent")
+        return str(metadata.get("caller") or metadata.get("agent") or metadata.get("model") or "lead_agent")
     if phase == "tool":
         content_dict = _dict_or_empty(content)
         return str(metadata.get("tool_name") or content_dict.get("name") or metadata.get("name") or "tool")

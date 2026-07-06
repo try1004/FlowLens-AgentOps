@@ -1,0 +1,84 @@
+from deerflow.runtime.diagnostics.timeline import build_timeline
+
+
+def _event(seq, event_type, category, content="", metadata=None, created_at=None):
+    return {
+        "thread_id": "thread-1",
+        "run_id": "run-1",
+        "seq": seq,
+        "event_type": event_type,
+        "category": category,
+        "content": content,
+        "metadata": metadata or {},
+        "created_at": created_at or f"2026-07-06T00:00:{seq:02d}+00:00",
+    }
+
+
+def test_timeline_orders_by_seq_not_input_order():
+    events = [
+        _event(3, "run.end", "outputs"),
+        _event(1, "llm.human.input", "message"),
+        _event(2, "llm.ai.response", "message"),
+    ]
+
+    timeline = build_timeline(events)
+
+    assert [item["seq"] for item in timeline] == [1, 2, 3]
+
+
+def test_timeline_maps_known_runtime_events_to_phases():
+    events = [
+        _event(1, "llm.human.input", "message", {"type": "human", "content": "hi"}),
+        _event(
+            2,
+            "llm.ai.response",
+            "message",
+            {"type": "ai", "content": "hello"},
+            {"latency_ms": 120, "usage": {"total_tokens": 9}},
+        ),
+        _event(3, "tool.start", "trace", {"name": "bash"}, {"tool_call_id": "tool-1"}),
+        _event(4, "tool.error", "trace", "exit code 1", {"tool_name": "bash", "duration_ms": 42}),
+        _event(5, "middleware:guardrail", "middleware", {"action": "deny"}, {"reason": "blocked"}),
+        _event(6, "run.error", "error", "boom", {"error_type": "RuntimeError"}),
+    ]
+
+    timeline = build_timeline(events)
+
+    assert [item["phase"] for item in timeline] == ["message", "model", "tool", "tool", "middleware", "runtime"]
+    assert timeline[1]["component"] == "lead_agent"
+    assert timeline[1]["duration_ms"] == 120
+    assert timeline[3]["status"] == "error"
+    assert timeline[3]["component"] == "bash"
+    assert "exit code 1" in timeline[3]["summary"]
+
+
+def test_timeline_keeps_unknown_events_without_crashing():
+    events = [_event(1, "custom.future.event", "future", {"x": 1})]
+
+    timeline = build_timeline(events)
+
+    assert len(timeline) == 1
+    assert timeline[0]["phase"] == "unknown"
+    assert timeline[0]["event_type"] == "custom.future.event"
+    assert timeline[0]["status"] == "unknown"
+
+
+def test_timeline_handles_malformed_content_and_metadata():
+    events = [
+        {
+            "thread_id": "thread-1",
+            "run_id": "run-1",
+            "seq": 1,
+            "event_type": "llm.ai.response",
+            "category": "message",
+            "content": ["not", "a", "dict"],
+            "metadata": "not-a-dict",
+            "created_at": "2026-07-06T00:00:01+00:00",
+        }
+    ]
+
+    timeline = build_timeline(events)
+
+    assert timeline[0]["phase"] == "model"
+    assert timeline[0]["metadata"] == {}
+    assert timeline[0]["summary"] == "llm.ai.response"

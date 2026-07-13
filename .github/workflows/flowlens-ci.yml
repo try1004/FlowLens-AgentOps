@@ -57,3 +57,18 @@ jobs:
         working-directory: frontend
       - run: pnpm test:e2e:agentops-demo
         working-directory: frontend
+
+  docker-replay:
+    needs: frontend-flowlens
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate, build, and smoke test Replay container
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker compose -f docker/docker-compose-flowlens-demo.yaml down' EXIT
+          docker compose -f docker/docker-compose-flowlens-demo.yaml config
+          docker compose -f docker/docker-compose-flowlens-demo.yaml up -d --build
+          curl --fail --retry 30 --retry-delay 1 --retry-all-errors http://localhost:4173/

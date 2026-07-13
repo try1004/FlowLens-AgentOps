@@ -4,13 +4,47 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from deerflow.config.extensions_config import ExtensionsConfig, McpOAuthConfig
+from deerflow.runtime.diagnostics.emitter import DiagnosticRecorder, find_diagnostic_recorder
 
 logger = logging.getLogger(__name__)
+
+
+def _record_oauth_event(
+    recorder: DiagnosticRecorder | None,
+    event_type: str,
+    *,
+    server_name: str,
+    grant_type: str,
+    status: str,
+    span_id: str,
+    duration_ms: int | None = None,
+    error_type: str | None = None,
+) -> None:
+    if recorder is None:
+        return
+    metadata = {
+        "server_name": server_name,
+        "grant_type": grant_type,
+    }
+    if error_type is not None:
+        metadata["error_type"] = error_type
+    try:
+        recorder.record_diagnostic_event(
+            event_type,
+            component=server_name,
+            status=status,
+            span_id=span_id,
+            duration_ms=duration_ms,
+            metadata=metadata,
+        )
+    except Exception:
+        logger.warning("Failed to record MCP OAuth diagnostic event", exc_info=True)
 
 
 @dataclass
@@ -44,7 +78,12 @@ class OAuthTokenManager:
     def oauth_server_names(self) -> list[str]:
         return list(self._oauth_by_server.keys())
 
-    async def get_authorization_header(self, server_name: str) -> str | None:
+    async def get_authorization_header(
+        self,
+        server_name: str,
+        *,
+        recorder: DiagnosticRecorder | None = None,
+    ) -> str | None:
         oauth = self._oauth_by_server.get(server_name)
         if not oauth:
             return None
@@ -59,7 +98,7 @@ class OAuthTokenManager:
             if token and not self._is_expiring(token, oauth):
                 return f"{token.token_type} {token.access_token}"
 
-            fresh = await self._fetch_token(oauth)
+            fresh = await self._fetch_token(server_name, oauth, recorder=recorder)
             self._tokens[server_name] = fresh
             logger.info(f"Refreshed OAuth access token for MCP server: {server_name}")
             return f"{fresh.token_type} {fresh.access_token}"
@@ -69,7 +108,49 @@ class OAuthTokenManager:
         now = datetime.now(UTC)
         return token.expires_at <= now + timedelta(seconds=max(oauth.refresh_skew_seconds, 0))
 
-    async def _fetch_token(self, oauth: McpOAuthConfig) -> _OAuthToken:
+    async def _fetch_token(
+        self,
+        server_name: str,
+        oauth: McpOAuthConfig,
+        *,
+        recorder: DiagnosticRecorder | None = None,
+    ) -> _OAuthToken:
+        started_at = time.monotonic()
+        span_id = f"mcp-oauth:{server_name}:{time.time_ns()}"
+        _record_oauth_event(
+            recorder,
+            "mcp.oauth.refresh",
+            server_name=server_name,
+            grant_type=oauth.grant_type,
+            status="running",
+            span_id=span_id,
+        )
+        try:
+            token = await self._fetch_token_unobserved(oauth)
+        except Exception as exc:
+            _record_oauth_event(
+                recorder,
+                "mcp.oauth.error",
+                server_name=server_name,
+                grant_type=oauth.grant_type,
+                status="error",
+                span_id=span_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                error_type=type(exc).__name__,
+            )
+            raise
+        _record_oauth_event(
+            recorder,
+            "mcp.oauth.refresh",
+            server_name=server_name,
+            grant_type=oauth.grant_type,
+            status="success",
+            span_id=span_id,
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+        )
+        return token
+
+    async def _fetch_token_unobserved(self, oauth: McpOAuthConfig) -> _OAuthToken:
         import httpx  # pyright: ignore[reportMissingImports]
 
         data: dict[str, str] = {
@@ -126,7 +207,8 @@ def build_oauth_tool_interceptor(extensions_config: ExtensionsConfig) -> Any | N
         return None
 
     async def oauth_interceptor(request: Any, handler: Any) -> Any:
-        header = await token_manager.get_authorization_header(request.server_name)
+        recorder = find_diagnostic_recorder(getattr(request, "runtime", None))
+        header = await token_manager.get_authorization_header(request.server_name, recorder=recorder)
         if not header:
             return await handler(request)
 

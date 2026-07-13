@@ -43,7 +43,7 @@ def _phase_for(event_type: str, category: str) -> TimelinePhase:
         return "memory"
     if category == "middleware" or event_type.startswith("middleware:"):
         return "middleware"
-    if event_type.startswith("run.") or category in _RUNTIME_CATEGORIES:
+    if event_type.startswith(("run.", "checkpoint.")) or category in _RUNTIME_CATEGORIES:
         return "runtime"
     if category == "message":
         return "message"

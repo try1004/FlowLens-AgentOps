@@ -20,6 +20,7 @@ import copy
 import inspect
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -342,13 +343,14 @@ async def run_agent(
             if action == "rollback":
                 await run_manager.set_status(run_id, RunStatus.error, error="Rolled back by user")
                 try:
-                    await _rollback_to_pre_run_checkpoint(
+                    await _rollback_with_diagnostics(
                         checkpointer=checkpointer,
                         thread_id=thread_id,
                         run_id=run_id,
                         pre_run_checkpoint_id=pre_run_checkpoint_id,
                         pre_run_snapshot=pre_run_snapshot,
                         snapshot_capture_failed=snapshot_capture_failed,
+                        journal=journal,
                     )
                     logger.info("Run %s rolled back to pre-run checkpoint %s", run_id, pre_run_checkpoint_id)
                 except Exception:
@@ -369,13 +371,14 @@ async def run_agent(
         if action == "rollback":
             await run_manager.set_status(run_id, RunStatus.error, error="Rolled back by user")
             try:
-                await _rollback_to_pre_run_checkpoint(
+                await _rollback_with_diagnostics(
                     checkpointer=checkpointer,
                     thread_id=thread_id,
                     run_id=run_id,
                     pre_run_checkpoint_id=pre_run_checkpoint_id,
                     pre_run_snapshot=pre_run_snapshot,
                     snapshot_capture_failed=snapshot_capture_failed,
+                    journal=journal,
                 )
                 logger.info("Run %s was cancelled and rolled back", run_id)
             except Exception:
@@ -544,6 +547,60 @@ async def _rollback_to_pre_run_checkpoint(
             writes,
             task_id=task_id,
         )
+
+
+async def _rollback_with_diagnostics(
+    *,
+    checkpointer: Any,
+    thread_id: str,
+    run_id: str,
+    pre_run_checkpoint_id: str | None,
+    pre_run_snapshot: dict[str, Any] | None,
+    snapshot_capture_failed: bool,
+    journal: Any | None,
+) -> None:
+    """Run rollback with one correlated, privacy-safe diagnostic span."""
+
+    span_id = f"rollback:{run_id}"
+    started_at = time.monotonic()
+    metadata = {
+        "pre_run_checkpoint_id": pre_run_checkpoint_id,
+        "snapshot_available": pre_run_snapshot is not None,
+        "snapshot_capture_failed": snapshot_capture_failed,
+    }
+
+    def record(event_type: str, status: str, *, error: Exception | None = None) -> None:
+        if journal is None:
+            return
+        event_metadata = dict(metadata)
+        if error is not None:
+            event_metadata["error_type"] = type(error).__name__
+        try:
+            journal.record_diagnostic_event(
+                event_type,
+                component="checkpoint",
+                status=status,
+                span_id=span_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000) if event_type != "checkpoint.rollback.start" else None,
+                metadata=event_metadata,
+            )
+        except Exception:
+            logger.warning("Failed to record rollback diagnostic event %s", event_type, exc_info=True)
+
+    record("checkpoint.rollback.start", "running")
+    try:
+        await _rollback_to_pre_run_checkpoint(
+            checkpointer=checkpointer,
+            thread_id=thread_id,
+            run_id=run_id,
+            pre_run_checkpoint_id=pre_run_checkpoint_id,
+            pre_run_snapshot=pre_run_snapshot,
+            snapshot_capture_failed=snapshot_capture_failed,
+        )
+    except Exception as exc:
+        record("checkpoint.rollback.error", "error", error=exc)
+        raise
+    record("checkpoint.rollback.end", "success")
 
 
 def _new_checkpoint_marker() -> dict[str, str]:

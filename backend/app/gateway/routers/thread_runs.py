@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -24,8 +25,15 @@ from app.gateway.authz import require_permission
 from app.gateway.deps import get_checkpointer, get_current_user, get_feedback_repo, get_run_event_store, get_run_manager, get_run_store, get_stream_bridge
 from app.gateway.pagination import trim_run_message_page
 from app.gateway.services import sse_consumer, start_run, wait_for_run_completion
+from deerflow.models import create_chat_model
 from deerflow.runtime import RunRecord, RunStatus, serialize_channel_values
-from deerflow.runtime.diagnostics import build_diagnostics_response, build_export_response, build_timeline_response
+from deerflow.runtime.diagnostics import (
+    DiagnosticExplainer,
+    ExplanationRequest,
+    build_diagnostics_response,
+    build_export_response,
+    build_timeline_response,
+)
 from deerflow.runtime.diagnostics.models import TimelinePhase
 
 logger = logging.getLogger(__name__)
@@ -518,6 +526,43 @@ async def export_run_diagnostics(
         payload,
         headers={"Content-Disposition": f'attachment; filename="flowlens-{run_id}.json"'},
     )
+
+
+@router.post("/{thread_id}/runs/{run_id}/explanation")
+@require_permission("runs", "read", owner_check=True)
+async def explain_run_diagnostics(
+    thread_id: str,
+    run_id: str,
+    request: Request,
+    body: ExplanationRequest,
+) -> dict[str, Any]:
+    """Generate an optional explanation without changing rule attribution."""
+
+    record = await _get_run_or_404(thread_id, run_id, request)
+    event_store = get_run_event_store(request)
+    events, warning = await _load_diagnostic_events(event_store, thread_id, run_id, limit=5001)
+    diagnostics = build_diagnostics_response(record, events, limit=5000, degraded_warning=warning)
+    explainer = getattr(request.app.state, "flowlens_diagnostic_explainer", None)
+    if explainer is None:
+        model_name = getattr(record, "model_name", None)
+        try:
+            model = create_chat_model(
+                name=model_name,
+                thinking_enabled=False,
+                attach_tracing=True,
+            )
+            explainer = DiagnosticExplainer(model=model)
+            request.app.state.flowlens_diagnostic_explainer = explainer
+        except Exception:
+            logger.warning("Unable to initialize FlowLens diagnostic explainer", exc_info=True)
+            return {
+                "status": "error",
+                "summary": "The deterministic diagnosis remains available, but no explanation model is configured.",
+                "model": model_name or "unconfigured",
+                "generated_at": datetime.now(UTC).isoformat(),
+                "primary_cause": diagnostics["failure_attribution"]["primary_cause"],
+            }
+    return await explainer.explain(record, diagnostics, locale=body.locale)
 
 
 @router.get("/{thread_id}/token-usage", response_model=ThreadTokenUsageResponse)

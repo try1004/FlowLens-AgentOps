@@ -188,3 +188,51 @@ def test_timeline_reports_malformed_metadata_warning():
     assert response.json()["warnings"] == [
         {"code": "malformed_metadata", "message": "Event metadata was not an object.", "seq": 1}
     ]
+
+
+def test_explanation_endpoint_uses_injected_explainer():
+    event_store = _make_event_store(_tool_error_events())
+    explainer = SimpleNamespace(
+        explain=AsyncMock(
+            return_value={
+                "status": "success",
+                "summary": "The web search tool failed.",
+                "model": "test-model",
+                "generated_at": "2026-01-01T00:00:03+00:00",
+                "primary_cause": "TOOL_ERROR",
+            }
+        )
+    )
+    app = _make_app(event_store=event_store, run_manager=_make_run_manager())
+    app.state.flowlens_diagnostic_explainer = explainer
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/threads/thread-diag/runs/run-diag/explanation",
+            json={"locale": "zh"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["primary_cause"] == "TOOL_ERROR"
+    assert explainer.explain.await_args.kwargs["locale"] == "zh"
+
+
+def test_explanation_endpoint_returns_timestamp_when_model_is_unavailable(monkeypatch):
+    event_store = _make_event_store(_tool_error_events())
+    app = _make_app(event_store=event_store, run_manager=_make_run_manager())
+    monkeypatch.setattr(
+        thread_runs,
+        "create_chat_model",
+        MagicMock(side_effect=RuntimeError("model is not configured")),
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/threads/thread-diag/runs/run-diag/explanation",
+            json={"locale": "en"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "error"
+    assert response.json()["generated_at"].endswith("+00:00")
+    assert response.json()["primary_cause"] == "TOOL_ERROR"

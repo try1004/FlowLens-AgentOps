@@ -1,0 +1,59 @@
+name: FlowLens CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "codex/**"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-flowlens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run pytest tests/test_flowlens_*.py tests/test_agentops_runs_api.py tests/test_thread_run_diagnostics_api.py -q
+        working-directory: backend
+      - run: uv run ruff check packages/harness/deerflow/runtime/diagnostics app/gateway/routers/agentops.py app/gateway/routers/thread_runs.py
+        working-directory: backend
+
+  frontend-flowlens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: corepack enable && corepack prepare pnpm@10.26.2 --activate
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm check && pnpm test && pnpm build && pnpm agentops:demo:build
+        working-directory: frontend
+
+  agentops-e2e:
+    needs:
+      - backend-flowlens
+      - frontend-flowlens
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: corepack enable && corepack prepare pnpm@10.26.2 --activate
+      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
+      - run: pnpm test:e2e:agentops-demo
+        working-directory: frontend

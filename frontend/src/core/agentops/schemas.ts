@@ -223,7 +223,9 @@ export const replayFixtureSchema = z
   })
   .strict()
   .superRefine((fixture, context) => {
-    const timelineSeqs = new Set(fixture.timeline.items.map((item) => item.seq));
+    const timelineSeqs = new Set(
+      fixture.timeline.items.map((item) => item.seq),
+    );
     for (const evidence of fixture.diagnostics.failure_attribution.evidence) {
       if (evidence.seq !== null && !timelineSeqs.has(evidence.seq)) {
         context.addIssue({

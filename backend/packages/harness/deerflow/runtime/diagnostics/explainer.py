@@ -111,12 +111,7 @@ class DiagnosticExplainer:
         payload = self._prompt_payload(diagnostics)
         messages = [
             SystemMessage(content=_SYSTEM_PROMPT),
-            HumanMessage(
-                content=(
-                    f"Explain this diagnosis in {'Chinese' if locale == 'zh' else 'English'}:\n"
-                    f"{json.dumps(payload, ensure_ascii=False, sort_keys=True)}"
-                )
-            ),
+            HumanMessage(content=(f"Explain this diagnosis in {'Chinese' if locale == 'zh' else 'English'}:\n{json.dumps(payload, ensure_ascii=False, sort_keys=True)}")),
         ]
         try:
             async with self._semaphore:

@@ -60,9 +60,7 @@ async def test_runtime_evidence_builds_expected_primary_cause(fixture_name: str)
     assert response["failure_attribution"]["primary_cause"] == fixture["expected_primary_cause"]
     assert response["data_completeness"] == "complete"
     assert len(response["timeline"]) == len(fixture["events"])
-    assert [item["status"] for item in response["timeline"]] == [
-        EXPECTED_TIMELINE_STATUS[event["metadata"]["status"]] for event in fixture["events"]
-    ]
+    assert [item["status"] for item in response["timeline"]] == [EXPECTED_TIMELINE_STATUS[event["metadata"]["status"]] for event in fixture["events"]]
     assert not any(value in json.dumps(response).casefold() for value in FORBIDDEN_VALUES)
 
 

@@ -1,4 +1,11 @@
-import { Activity, CheckCircle2, Clock3, Search, X, XCircle } from "lucide-react";
+import {
+  Activity,
+  CheckCircle2,
+  Clock3,
+  Search,
+  X,
+  XCircle,
+} from "lucide-react";
 
 import type { RunSummary } from "@/core/agentops/types";
 
@@ -61,7 +68,10 @@ export function RunExplorer({
     >
       <div className="border-b px-4 py-4">
         <div className="mb-3 flex items-center gap-2">
-          <Activity className="size-4 text-cyan-700 dark:text-cyan-300" aria-hidden />
+          <Activity
+            className="size-4 text-cyan-700 dark:text-cyan-300"
+            aria-hidden
+          />
           <h2 className="text-sm font-semibold">Run Explorer</h2>
           <span className="text-muted-foreground ml-auto text-xs tabular-nums">
             {runs.length}
@@ -127,7 +137,7 @@ export function RunExplorer({
                 aria-label={`${runLabel(run.run_id)}, ${run.status}`}
                 aria-pressed={selected}
                 onClick={() => onSelect(run)}
-                className="hover:bg-muted aria-pressed:border-cyan-600 aria-pressed:bg-cyan-50/70 dark:aria-pressed:bg-cyan-950/30 flex min-h-20 w-full flex-col justify-center rounded-md border border-transparent px-3 py-2 text-left transition-colors"
+                className="hover:bg-muted flex min-h-20 w-full flex-col justify-center rounded-md border border-transparent px-3 py-2 text-left transition-colors aria-pressed:border-cyan-600 aria-pressed:bg-cyan-50/70 dark:aria-pressed:bg-cyan-950/30"
               >
                 <span className="flex w-full min-w-0 items-center gap-2">
                   <StatusIcon status={run.status} />

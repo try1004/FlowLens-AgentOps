@@ -85,11 +85,7 @@ def _span_key(item: dict[str, Any], index: int) -> str:
 
 
 def _unique_count(timeline: list[dict[str, Any]], predicate) -> int:
-    keys = {
-        _span_key(item, index)
-        for index, item in enumerate(timeline)
-        if predicate(item)
-    }
+    keys = {_span_key(item, index) for index, item in enumerate(timeline) if predicate(item)}
     return len(keys)
 
 

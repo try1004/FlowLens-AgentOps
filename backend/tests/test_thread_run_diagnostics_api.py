@@ -185,9 +185,7 @@ def test_timeline_reports_malformed_metadata_warning():
         response = client.get("/api/threads/thread-diag/runs/run-diag/timeline")
 
     assert response.status_code == 200
-    assert response.json()["warnings"] == [
-        {"code": "malformed_metadata", "message": "Event metadata was not an object.", "seq": 1}
-    ]
+    assert response.json()["warnings"] == [{"code": "malformed_metadata", "message": "Event metadata was not an object.", "seq": 1}]
 
 
 def test_explanation_endpoint_uses_injected_explainer():

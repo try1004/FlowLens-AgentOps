@@ -53,11 +53,7 @@ describe("ReplayDiagnosticsSource", () => {
   test("replay explanation is deterministic and never model-backed", async () => {
     const source = createReplayDiagnosticsSource("tool-error");
 
-    const explanation = await source.explain(
-      "demo-thread",
-      "tool-error",
-      "zh",
-    );
+    const explanation = await source.explain("demo-thread", "tool-error", "zh");
 
     expect(explanation.status).toBe("replay");
     expect(explanation.model).toBeNull();

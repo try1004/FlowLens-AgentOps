@@ -141,9 +141,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
 
     mcp_auth = _find(
         timeline,
-        lambda item: item.get("phase") == "mcp"
-        and item.get("status") == "error"
-        and _contains(item, "auth", "oauth", "unauthorized", "401"),
+        lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "auth", "oauth", "unauthorized", "401"),
     )
     if mcp_auth is not None:
         matches.append(
@@ -159,9 +157,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
 
     mcp_session = _find(
         timeline,
-        lambda item: item.get("phase") == "mcp"
-        and item.get("status") == "error"
-        and _contains(item, "session", "transport", "connect"),
+        lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "session", "transport", "connect"),
     )
     if mcp_session is not None:
         matches.append(
@@ -241,9 +237,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
 
     mcp_tool_error = _find(
         timeline,
-        lambda item: item.get("phase") == "mcp"
-        and item.get("status") == "error"
-        and _contains(item, "tool"),
+        lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "tool"),
     )
     if mcp_tool_error is not None:
         matches.append(

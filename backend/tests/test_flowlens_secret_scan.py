@@ -37,4 +37,3 @@ def test_secret_scanner_skips_binary_files(tmp_path):
     path.write_bytes(b"\x00api_key=sk-" + b"x" * 32)
 
     assert scanner.scan_paths([path]) == []
-

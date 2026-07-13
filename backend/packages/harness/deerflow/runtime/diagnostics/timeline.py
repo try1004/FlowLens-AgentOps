@@ -112,12 +112,7 @@ def _duration_ms(metadata: dict[str, Any]) -> int | float | None:
 
 
 def _summary_for(event_type: str, content: Any, metadata: dict[str, Any]) -> str:
-    return (
-        _event_text(content)
-        or _string_metadata(metadata, "reason")
-        or _string_metadata(metadata, "error_type")
-        or event_type
-    )
+    return _event_text(content) or _string_metadata(metadata, "reason") or _string_metadata(metadata, "error_type") or event_type
 
 
 def _string_metadata(metadata: dict[str, Any], key: str) -> str | None:

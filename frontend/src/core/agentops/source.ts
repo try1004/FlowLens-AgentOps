@@ -22,10 +22,7 @@ export interface DiagnosticsSource {
       phases?: TimelinePhase[];
     },
   ): Promise<TimelinePage>;
-  getDiagnostics(
-    threadId: string,
-    runId: string,
-  ): Promise<DiagnosticsResponse>;
+  getDiagnostics(threadId: string, runId: string): Promise<DiagnosticsResponse>;
   exportDiagnostics(
     threadId: string,
     runId: string,

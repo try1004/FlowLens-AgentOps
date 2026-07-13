@@ -14,12 +14,20 @@ export function MetricsStrip({
   timeline: TimelineItem[];
 }) {
   const mcpEvents = timeline.filter((item) => item.phase === "mcp").length;
-  const memoryEvents = timeline.filter((item) => item.phase === "memory").length;
+  const memoryEvents = timeline.filter(
+    (item) => item.phase === "memory",
+  ).length;
   const cells = [
     ["Duration", durationLabel(metrics.duration_ms)],
     ["Tokens", metrics.total_tokens.toLocaleString()],
-    ["Tools / Errors", `${metrics.tool_call_count} / ${metrics.tool_error_count}`],
-    ["Subagents", `${metrics.subagent_count} / ${metrics.subagent_error_count}`],
+    [
+      "Tools / Errors",
+      `${metrics.tool_call_count} / ${metrics.tool_error_count}`,
+    ],
+    [
+      "Subagents",
+      `${metrics.subagent_count} / ${metrics.subagent_error_count}`,
+    ],
     ["MCP", String(mcpEvents)],
     ["Memory", String(memoryEvents)],
     ["Status", metrics.final_status],
@@ -35,7 +43,7 @@ export function MetricsStrip({
           <dt className="text-muted-foreground truncate text-[11px] font-medium uppercase">
             {label}
           </dt>
-          <dd className="mt-1 truncate text-sm font-semibold tabular-nums capitalize">
+          <dd className="mt-1 truncate text-sm font-semibold capitalize tabular-nums">
             {value}
           </dd>
         </div>

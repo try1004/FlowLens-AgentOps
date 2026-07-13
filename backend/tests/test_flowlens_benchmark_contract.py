@@ -38,4 +38,3 @@ def test_synthetic_events_are_deterministic_and_correlated():
     assert len(first) == 25
     assert [event["seq"] for event in first] == list(range(1, 26))
     assert all(event["metadata"]["span_id"] for event in first)
-

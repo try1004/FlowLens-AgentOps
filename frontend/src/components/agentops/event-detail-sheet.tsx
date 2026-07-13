@@ -17,7 +17,10 @@ export function EventDetailSheet({
 }) {
   if (!item) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/20" onMouseDown={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/20"
+      onMouseDown={onClose}
+    >
       <section
         role="dialog"
         aria-modal="true"
@@ -56,9 +59,11 @@ export function EventDetailSheet({
               {item.duration_ms === null ? "--" : `${item.duration_ms} ms`}
             </dd>
             <dt className="text-muted-foreground">Span</dt>
-            <dd className="break-all font-mono text-xs">{item.span_id ?? "--"}</dd>
+            <dd className="font-mono text-xs break-all">
+              {item.span_id ?? "--"}
+            </dd>
             <dt className="text-muted-foreground">Parent span</dt>
-            <dd className="break-all font-mono text-xs">
+            <dd className="font-mono text-xs break-all">
               {item.parent_span_id ?? "--"}
             </dd>
           </dl>
@@ -76,9 +81,16 @@ export function EventDetailSheet({
             </h3>
             <dl className="mt-2 divide-y border-y">
               {Object.entries(item.metadata).map(([key, value]) => (
-                <div key={key} className="grid grid-cols-[8rem_1fr] gap-3 py-2.5">
-                  <dt className="text-muted-foreground break-all font-mono text-xs">{key}</dt>
-                  <dd className="break-all font-mono text-xs">{metadataValue(value)}</dd>
+                <div
+                  key={key}
+                  className="grid grid-cols-[8rem_1fr] gap-3 py-2.5"
+                >
+                  <dt className="text-muted-foreground font-mono text-xs break-all">
+                    {key}
+                  </dt>
+                  <dd className="font-mono text-xs break-all">
+                    {metadataValue(value)}
+                  </dd>
                 </div>
               ))}
             </dl>

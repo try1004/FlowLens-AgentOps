@@ -19,7 +19,8 @@ export function AgentOpsPage({
 }) {
   const validScenario = scenario ? findReplayScenario(scenario) : undefined;
   const replayScenarioId = validScenario?.id ?? "success";
-  const invalidScenario = requestedMode === "replay" && Boolean(scenario) && !validScenario;
+  const invalidScenario =
+    requestedMode === "replay" && Boolean(scenario) && !validScenario;
   const source = useMemo(
     () =>
       requestedMode === "replay"

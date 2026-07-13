@@ -79,11 +79,7 @@ class MemoryRunStore(RunStore):
             results = [run for run in results if run["created_at"] < started_before]
         if cursor is not None:
             decoded = decode_run_cursor(cursor)
-            results = [
-                run
-                for run in results
-                if (run["created_at"], run["run_id"]) < (decoded.created_at, decoded.run_id)
-            ]
+            results = [run for run in results if (run["created_at"], run["run_id"]) < (decoded.created_at, decoded.run_id)]
         results.sort(key=lambda run: (run["created_at"], run["run_id"]), reverse=True)
         return results[:limit]
 

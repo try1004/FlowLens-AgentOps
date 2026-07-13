@@ -37,12 +37,7 @@ def redact_value(value: Any, *, max_string_length: int = 4000) -> Any:
     """Return a recursively redacted copy while preserving container shapes."""
 
     if isinstance(value, dict):
-        return {
-            key: _REDACTED
-            if isinstance(key, str) and key.casefold() in _SENSITIVE_KEYS
-            else redact_value(item, max_string_length=max_string_length)
-            for key, item in value.items()
-        }
+        return {key: _REDACTED if isinstance(key, str) and key.casefold() in _SENSITIVE_KEYS else redact_value(item, max_string_length=max_string_length) for key, item in value.items()}
     if isinstance(value, list):
         return [redact_value(item, max_string_length=max_string_length) for item in value]
     if isinstance(value, tuple):

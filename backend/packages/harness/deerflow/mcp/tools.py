@@ -41,11 +41,7 @@ def _safe_mcp_tool_metadata(
     """Return bounded MCP metadata without connection secrets."""
 
     source = tool.metadata if isinstance(tool.metadata, dict) else {}
-    safe = {
-        key: redact_value(value, max_string_length=200)
-        for key, value in source.items()
-        if isinstance(key, str) and key.casefold() not in _SENSITIVE_METADATA_KEYS
-    }
+    safe = {key: redact_value(value, max_string_length=200) for key, value in source.items() if isinstance(key, str) and key.casefold() not in _SENSITIVE_METADATA_KEYS}
     prefix = f"{server_name}_"
     original_name = tool.name[len(prefix) :] if tool.name.startswith(prefix) else tool.name
     safe.update(

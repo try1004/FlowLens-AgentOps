@@ -1,8 +1,6 @@
 import { AgentOpsPage } from "./agentops-page";
 
-type SearchParams = Promise<
-  Record<string, string | string[] | undefined>
->;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function AgentOpsRoute({
   searchParams,

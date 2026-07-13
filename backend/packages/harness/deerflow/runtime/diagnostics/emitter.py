@@ -40,8 +40,6 @@ def find_diagnostic_recorder(runtime: Any) -> DiagnosticRecorder | None:
     if not isinstance(callbacks, (list, tuple)):
         return None
     for callback in callbacks:
-        if callable(getattr(callback, "record_diagnostic_event", None)) and callable(
-            getattr(callback, "record_diagnostic_event_threadsafe", None)
-        ):
+        if callable(getattr(callback, "record_diagnostic_event", None)) and callable(getattr(callback, "record_diagnostic_event_threadsafe", None)):
             return callback
     return None

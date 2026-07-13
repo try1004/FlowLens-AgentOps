@@ -18,15 +18,21 @@ test("static demo switches diagnostic scenarios", async ({ page }) => {
 });
 
 for (const viewport of viewports) {
-  test(`${viewport.name} layout keeps diagnostics usable`, async ({ page }, testInfo) => {
+  test(`${viewport.name} layout keeps diagnostics usable`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
 
     if (viewport.width < 1100) {
       await page.getByRole("button", { name: "Open run explorer" }).click();
-      await expect(page.getByRole("dialog", { name: "Run Explorer drawer" })).toBeVisible();
+      await expect(
+        page.getByRole("dialog", { name: "Run Explorer drawer" }),
+      ).toBeVisible();
       await page.getByRole("button", { name: /tool error, error/i }).click();
-      await expect(page.getByRole("dialog", { name: "Run Explorer drawer" })).toBeHidden();
+      await expect(
+        page.getByRole("dialog", { name: "Run Explorer drawer" }),
+      ).toBeHidden();
     } else {
       await page.getByRole("button", { name: /tool error, error/i }).click();
     }
@@ -51,12 +57,14 @@ for (const viewport of viewports) {
     const evidence = page.getByRole("button", { name: "Evidence event 4" });
     await evidence.scrollIntoViewIfNeeded();
     await evidence.click();
-    await expect(page.getByRole("dialog", { name: "Event 4 details" })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "Event 4 details" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Close event details" }).click();
 
-    const hasHorizontalOverflow = await page.locator("body").evaluate(
-      (body) => body.scrollWidth > body.clientWidth,
-    );
+    const hasHorizontalOverflow = await page
+      .locator("body")
+      .evaluate((body) => body.scrollWidth > body.clientWidth);
     expect(hasHorizontalOverflow).toBe(false);
 
     await page.screenshot({

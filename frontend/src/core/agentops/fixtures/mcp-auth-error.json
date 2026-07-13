@@ -1,13 +1,160 @@
 {
-  "fixture_version":1,"id":"mcp-auth-error","label":"MCP auth error","description":"OAuth refresh fails before an MCP tool can reach its server.",
-  "run":{"run_id":"mcp-auth-error","thread_id":"demo-thread","status":"error","created_at":"2026-07-13T08:50:00Z","updated_at":"2026-07-13T08:50:01Z","model_name":"demo-reasoner","total_tokens":760,"llm_call_count":1,"message_count":2},
-  "timeline":{"run_id":"mcp-auth-error","thread_id":"demo-thread","items":[
-    {"seq":1,"timestamp":"2026-07-13T08:50:00.010Z","phase":"runtime","event_type":"run.start","component":"runtime","status":"running","summary":"Run accepted","duration_ms":null,"span_id":"run-mcp","parent_span_id":null,"malformed":false,"metadata":{"status":"running"}},
-    {"seq":2,"timestamp":"2026-07-13T08:50:00.250Z","phase":"mcp","event_type":"mcp.session.start","component":"code_index","status":"running","summary":"MCP session requested","duration_ms":null,"span_id":"mcp-session","parent_span_id":"run-mcp","malformed":false,"metadata":{"server_name":"code_index","status":"running","transport":"streamable_http"}},
-    {"seq":3,"timestamp":"2026-07-13T08:50:00.270Z","phase":"mcp","event_type":"mcp.oauth.refresh","component":"code_index","status":"running","summary":"OAuth token refresh started","duration_ms":null,"span_id":"oauth-1","parent_span_id":"mcp-session","malformed":false,"metadata":{"server_name":"code_index","status":"running","grant_type":"client_credentials"}},
-    {"seq":4,"timestamp":"2026-07-13T08:50:00.510Z","phase":"mcp","event_type":"mcp.oauth.error","component":"code_index","status":"error","summary":"OAuth endpoint rejected client authentication","duration_ms":240,"span_id":"oauth-1","parent_span_id":"mcp-session","malformed":false,"metadata":{"server_name":"code_index","status":"error","grant_type":"client_credentials","error_type":"HTTPStatusError"}},
-    {"seq":5,"timestamp":"2026-07-13T08:50:01.000Z","phase":"runtime","event_type":"run.error","component":"runtime","status":"error","summary":"Run stopped before MCP tool execution","duration_ms":1000,"span_id":"run-mcp","parent_span_id":null,"malformed":false,"metadata":{"status":"error","error_type":"MCPAuthError"}}
-  ],"timeline":[],"has_more":false,"next_after_seq":null,"data_completeness":"complete","warnings":[]},
-  "diagnostics":{"run_id":"mcp-auth-error","thread_id":"demo-thread","status":"error","metrics":{"duration_ms":1000,"total_events":5,"total_tokens":760,"tool_calls":0,"errors":2,"tool_call_count":0,"tool_error_count":0,"subagent_count":0,"subagent_error_count":0,"rollback_performed":false,"final_status":"error","failure_category":"MCP_AUTH_ERROR","data_completeness":"complete","first_event_latency_ms":10},"failure_attribution":{"category":"MCP_AUTH_ERROR","primary_cause":"MCP_AUTH_ERROR","contributing_causes":[],"phase":"mcp","confidence":0.92,"root_cause":"MCP OAuth client authentication failed during token refresh.","evidence":[{"seq":4,"event_type":"mcp.oauth.error","summary":"OAuth endpoint rejected client authentication","span_id":"oauth-1","parent_span_id":"mcp-session"}],"suggested_action":"Verify the MCP OAuth client configuration and token endpoint permissions without exposing credentials."},"items":[],"timeline":[],"has_more":false,"next_after_seq":null,"data_completeness":"complete","warnings":[]},
-  "explanations":{"en":"The MCP server was never called because OAuth refresh failed during client authentication.","zh":"MCP 工具尚未真正调用服务端，OAuth 刷新阶段的客户端认证已经失败。"}
+  "fixture_version": 1,
+  "id": "mcp-auth-error",
+  "label": "MCP auth error",
+  "description": "OAuth refresh fails before an MCP tool can reach its server.",
+  "run": {
+    "run_id": "mcp-auth-error",
+    "thread_id": "demo-thread",
+    "status": "error",
+    "created_at": "2026-07-13T08:50:00Z",
+    "updated_at": "2026-07-13T08:50:01Z",
+    "model_name": "demo-reasoner",
+    "total_tokens": 760,
+    "llm_call_count": 1,
+    "message_count": 2
+  },
+  "timeline": {
+    "run_id": "mcp-auth-error",
+    "thread_id": "demo-thread",
+    "items": [
+      {
+        "seq": 1,
+        "timestamp": "2026-07-13T08:50:00.010Z",
+        "phase": "runtime",
+        "event_type": "run.start",
+        "component": "runtime",
+        "status": "running",
+        "summary": "Run accepted",
+        "duration_ms": null,
+        "span_id": "run-mcp",
+        "parent_span_id": null,
+        "malformed": false,
+        "metadata": { "status": "running" }
+      },
+      {
+        "seq": 2,
+        "timestamp": "2026-07-13T08:50:00.250Z",
+        "phase": "mcp",
+        "event_type": "mcp.session.start",
+        "component": "code_index",
+        "status": "running",
+        "summary": "MCP session requested",
+        "duration_ms": null,
+        "span_id": "mcp-session",
+        "parent_span_id": "run-mcp",
+        "malformed": false,
+        "metadata": {
+          "server_name": "code_index",
+          "status": "running",
+          "transport": "streamable_http"
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": "2026-07-13T08:50:00.270Z",
+        "phase": "mcp",
+        "event_type": "mcp.oauth.refresh",
+        "component": "code_index",
+        "status": "running",
+        "summary": "OAuth token refresh started",
+        "duration_ms": null,
+        "span_id": "oauth-1",
+        "parent_span_id": "mcp-session",
+        "malformed": false,
+        "metadata": {
+          "server_name": "code_index",
+          "status": "running",
+          "grant_type": "client_credentials"
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": "2026-07-13T08:50:00.510Z",
+        "phase": "mcp",
+        "event_type": "mcp.oauth.error",
+        "component": "code_index",
+        "status": "error",
+        "summary": "OAuth endpoint rejected client authentication",
+        "duration_ms": 240,
+        "span_id": "oauth-1",
+        "parent_span_id": "mcp-session",
+        "malformed": false,
+        "metadata": {
+          "server_name": "code_index",
+          "status": "error",
+          "grant_type": "client_credentials",
+          "error_type": "HTTPStatusError"
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": "2026-07-13T08:50:01.000Z",
+        "phase": "runtime",
+        "event_type": "run.error",
+        "component": "runtime",
+        "status": "error",
+        "summary": "Run stopped before MCP tool execution",
+        "duration_ms": 1000,
+        "span_id": "run-mcp",
+        "parent_span_id": null,
+        "malformed": false,
+        "metadata": { "status": "error", "error_type": "MCPAuthError" }
+      }
+    ],
+    "timeline": [],
+    "has_more": false,
+    "next_after_seq": null,
+    "data_completeness": "complete",
+    "warnings": []
+  },
+  "diagnostics": {
+    "run_id": "mcp-auth-error",
+    "thread_id": "demo-thread",
+    "status": "error",
+    "metrics": {
+      "duration_ms": 1000,
+      "total_events": 5,
+      "total_tokens": 760,
+      "tool_calls": 0,
+      "errors": 2,
+      "tool_call_count": 0,
+      "tool_error_count": 0,
+      "subagent_count": 0,
+      "subagent_error_count": 0,
+      "rollback_performed": false,
+      "final_status": "error",
+      "failure_category": "MCP_AUTH_ERROR",
+      "data_completeness": "complete",
+      "first_event_latency_ms": 10
+    },
+    "failure_attribution": {
+      "category": "MCP_AUTH_ERROR",
+      "primary_cause": "MCP_AUTH_ERROR",
+      "contributing_causes": [],
+      "phase": "mcp",
+      "confidence": 0.92,
+      "root_cause": "MCP OAuth client authentication failed during token refresh.",
+      "evidence": [
+        {
+          "seq": 4,
+          "event_type": "mcp.oauth.error",
+          "summary": "OAuth endpoint rejected client authentication",
+          "span_id": "oauth-1",
+          "parent_span_id": "mcp-session"
+        }
+      ],
+      "suggested_action": "Verify the MCP OAuth client configuration and token endpoint permissions without exposing credentials."
+    },
+    "items": [],
+    "timeline": [],
+    "has_more": false,
+    "next_after_seq": null,
+    "data_completeness": "complete",
+    "warnings": []
+  },
+  "explanations": {
+    "en": "The MCP server was never called because OAuth refresh failed during client authentication.",
+    "zh": "MCP 工具尚未真正调用服务端，OAuth 刷新阶段的客户端认证已经失败。"
+  }
 }

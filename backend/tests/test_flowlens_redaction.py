@@ -40,9 +40,7 @@ def test_redact_value_masks_bearer_tokens_and_truncates_strings():
 
 
 def test_redact_value_preserves_container_shapes():
-    result = _redaction_module().redact_value(
-        {"items": ["safe", {"password": "hidden"}], "pair": ("visible", "Bearer token")}
-    )
+    result = _redaction_module().redact_value({"items": ["safe", {"password": "hidden"}], "pair": ("visible", "Bearer token")})
 
     assert isinstance(result["items"], list)
     assert isinstance(result["pair"], tuple)

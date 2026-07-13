@@ -1,6 +1,12 @@
 "use client";
 
-import { FileSearch, ListFilter, Radio, Rows3, ShieldCheck } from "lucide-react";
+import {
+  FileSearch,
+  ListFilter,
+  Radio,
+  Rows3,
+  ShieldCheck,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -31,7 +37,9 @@ export function AgentOpsWorkspace({
   const [phaseFilter, setPhaseFilter] = useState<PhaseFilterValue>("all");
   const [selected, setSelected] = useState<RunSummary | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<TimelineItem | null>(null);
-  const [compactView, setCompactView] = useState<"timeline" | "cause">("timeline");
+  const [compactView, setCompactView] = useState<"timeline" | "cause">(
+    "timeline",
+  );
   const [runsOpen, setRunsOpen] = useState(false);
   const status = statusFilter === "all" ? undefined : statusFilter;
   const runsQuery = useAgentOpsRuns({ status, limit: 50 });
@@ -68,7 +76,9 @@ export function AgentOpsWorkspace({
             <ShieldCheck className="size-4" aria-hidden />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">FlowLens AgentOps</h1>
+            <h1 className="truncate text-sm font-semibold">
+              FlowLens AgentOps
+            </h1>
             <p className="text-muted-foreground truncate text-xs">
               Runtime diagnostics and deterministic failure attribution
             </p>
@@ -161,7 +171,9 @@ export function AgentOpsWorkspace({
           aria-label="Run diagnostics"
         >
           <div className="border-b px-5 py-4">
-            <p className="text-muted-foreground text-xs font-medium uppercase">Selected run</p>
+            <p className="text-muted-foreground text-xs font-medium uppercase">
+              Selected run
+            </p>
             <h2 className="mt-1 truncate font-mono text-sm">
               {selected?.run_id ?? "No run selected"}
             </h2>
@@ -172,7 +184,9 @@ export function AgentOpsWorkspace({
           {diagnosticsQuery.error ? (
             <ErrorState label={diagnosticsQuery.error.message} />
           ) : null}
-          {timelineQuery.error ? <ErrorState label={timelineQuery.error.message} /> : null}
+          {timelineQuery.error ? (
+            <ErrorState label={timelineQuery.error.message} />
+          ) : null}
           {diagnosticsQuery.data && timelineQuery.data ? (
             <>
               <MetricsStrip
@@ -188,7 +202,10 @@ export function AgentOpsWorkspace({
                 </div>
                 <PhaseFilter value={phaseFilter} onChange={setPhaseFilter} />
                 <div className="min-h-0 flex-1 overflow-auto">
-                  <Timeline items={timelineQuery.data.items} onSelect={setSelectedEvent} />
+                  <Timeline
+                    items={timelineQuery.data.items}
+                    onSelect={setSelectedEvent}
+                  />
                 </div>
               </div>
             </>
@@ -205,18 +222,28 @@ export function AgentOpsWorkspace({
               runId={selected.run_id}
               onEvidenceSelect={(seq) => {
                 setSelectedEvent(
-                  diagnosticsQuery.data.timeline.find((item) => item.seq === seq) ?? null,
+                  diagnosticsQuery.data.timeline.find(
+                    (item) => item.seq === seq,
+                  ) ?? null,
                 );
               }}
             />
           ) : (
-            <aside className="bg-background h-full min-h-72 p-5" aria-label="Root Cause">
-              <p className="text-sm">Select a run to inspect deterministic attribution.</p>
+            <aside
+              className="bg-background h-full min-h-72 p-5"
+              aria-label="Root Cause"
+            >
+              <p className="text-sm">
+                Select a run to inspect deterministic attribution.
+              </p>
             </aside>
           )}
         </div>
       </div>
-      <EventDetailSheet item={selectedEvent} onClose={() => setSelectedEvent(null)} />
+      <EventDetailSheet
+        item={selectedEvent}
+        onClose={() => setSelectedEvent(null)}
+      />
     </main>
   );
 }

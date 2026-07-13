@@ -40,7 +40,9 @@ export function createReplayDiagnosticsSource(
       const limit = input.limit ?? 50;
       return runListPageSchema.parse(
         clone({
-          items: filtered.slice(0, limit).map((scenario) => scenario.fixture.run),
+          items: filtered
+            .slice(0, limit)
+            .map((scenario) => scenario.fixture.run),
           has_more: filtered.length > limit,
           next_cursor: null,
         }),
@@ -63,8 +65,7 @@ export function createReplayDiagnosticsSource(
           has_more: matching.length > limit,
           next_after_seq:
             matching.length > limit ? (items.at(-1)?.seq ?? null) : null,
-          data_completeness:
-            matching.length > limit ? "partial" : "complete",
+          data_completeness: matching.length > limit ? "partial" : "complete",
         }),
       );
     },
@@ -89,8 +90,7 @@ export function createReplayDiagnosticsSource(
         summary: fixture.explanations[locale],
         model: null,
         generated_at: fixture.run.updated_at,
-        primary_cause:
-          fixture.diagnostics.failure_attribution.primary_cause,
+        primary_cause: fixture.diagnostics.failure_attribution.primary_cause,
       });
     },
   };

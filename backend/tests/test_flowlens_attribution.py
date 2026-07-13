@@ -32,7 +32,9 @@ def test_rollback_takes_priority_over_tool_error():
     result = attribute_failure(_record(status="error", error="Rolled back by user", abort_action="rollback"), timeline)
 
     assert result["category"] == "CHECKPOINT_ROLLBACK"
+    assert result["primary_cause"] == "CHECKPOINT_ROLLBACK"
     assert result["phase"] == "runtime"
+    assert result["contributing_causes"][0]["category"] == "TOOL_ERROR"
 
 
 def test_guardrail_denial_takes_priority_over_tool_error():
@@ -78,3 +80,15 @@ def test_unknown_runtime_error_when_no_specific_evidence():
 
     assert result["category"] == "UNKNOWN_RUNTIME_ERROR"
     assert result["evidence"][0]["summary"] == "boom"
+
+
+def test_mcp_auth_takes_priority_over_mcp_tool_error():
+    timeline = [
+        _item(1, "mcp", "mcp.oauth.error", summary="401 unauthorized"),
+        _item(2, "mcp", "mcp.tool.error", summary="search failed"),
+    ]
+
+    result = attribute_failure(_record(), timeline)
+
+    assert result["primary_cause"] == "MCP_AUTH_ERROR"
+    assert result["contributing_causes"][0]["category"] == "MCP_TOOL_ERROR"

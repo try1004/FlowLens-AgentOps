@@ -6,7 +6,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 
-from .models import RunMetrics
+from .models import DataCompleteness, RunMetrics
 
 _COUNTER_FIELDS = (
     "total_input_tokens",
@@ -75,11 +75,30 @@ def _is_task_tool_start(item: dict[str, Any]) -> bool:
     return tool_name == "task" or component == "task"
 
 
+def _span_key(item: dict[str, Any], index: int) -> str:
+    span_id = item.get("span_id") or _dict_or_empty(item.get("metadata")).get("span_id")
+    if isinstance(span_id, str) and span_id:
+        return span_id
+    seq = item.get("seq")
+    stable_seq = seq if isinstance(seq, int) else index
+    return f"{stable_seq}:{item.get('event_type', '')}"
+
+
+def _unique_count(timeline: list[dict[str, Any]], predicate) -> int:
+    keys = {
+        _span_key(item, index)
+        for index, item in enumerate(timeline)
+        if predicate(item)
+    }
+    return len(keys)
+
+
 def build_metrics(
     record: Any,
     timeline: list[dict[str, Any]],
     *,
     failure_category: str,
+    data_completeness: DataCompleteness = "complete",
 ) -> dict[str, Any]:
     """Return aggregate run metrics from a run record and normalized timeline."""
 
@@ -89,30 +108,37 @@ def build_metrics(
             duration_ms=_elapsed_ms(getattr(record, "created_at", None), getattr(record, "updated_at", None)),
             total_events=len(timeline_items),
             total_tokens=_counter(record, "total_tokens"),
-            tool_calls=sum(
-                1
-                for item in timeline_items
-                if item.get("phase") == "tool" and item.get("event_type") == "tool.start"
+            tool_calls=_unique_count(
+                timeline_items,
+                lambda item: item.get("phase") == "tool" and item.get("event_type") == "tool.start",
             ),
-            errors=sum(1 for item in timeline_items if item.get("status") == "error"),
+            errors=_unique_count(timeline_items, lambda item: item.get("status") == "error"),
         )
     )
+
+    explicit_subagent_items = [item for item in timeline_items if item.get("phase") == "subagent"]
+    if explicit_subagent_items:
+        subagent_count = _unique_count(explicit_subagent_items, lambda item: True)
+    else:
+        subagent_count = _unique_count(timeline_items, _is_task_tool_start)
 
     metrics.update({name: _counter(record, name) for name in _COUNTER_FIELDS})
     metrics.update(
         {
             "tool_call_count": metrics["tool_calls"],
-            "tool_error_count": sum(
-                1 for item in timeline_items if item.get("phase") == "tool" and item.get("status") == "error"
+            "tool_error_count": _unique_count(
+                timeline_items,
+                lambda item: item.get("phase") in {"tool", "mcp"} and item.get("status") == "error",
             ),
-            "subagent_count": sum(1 for item in timeline_items if item.get("phase") == "subagent")
-            + sum(1 for item in timeline_items if _is_task_tool_start(item)),
-            "subagent_error_count": sum(
-                1 for item in timeline_items if item.get("phase") == "subagent" and item.get("status") == "error"
+            "subagent_count": subagent_count,
+            "subagent_error_count": _unique_count(
+                timeline_items,
+                lambda item: item.get("phase") == "subagent" and item.get("status") == "error",
             ),
             "rollback_performed": getattr(record, "abort_action", None) == "rollback",
             "final_status": _final_status(record),
             "failure_category": failure_category,
+            "data_completeness": data_completeness,
             "first_event_latency_ms": _elapsed_ms(
                 getattr(record, "created_at", None),
                 timeline_items[0].get("timestamp") if timeline_items else None,

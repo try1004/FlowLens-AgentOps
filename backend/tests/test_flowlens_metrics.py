@@ -90,7 +90,7 @@ def test_metrics_counts_tools_subagents_errors_and_rollback():
 
     assert metrics["tool_call_count"] == 3
     assert metrics["tool_error_count"] == 1
-    assert metrics["subagent_count"] == 3
+    assert metrics["subagent_count"] == 1
     assert metrics["subagent_error_count"] == 1
     assert metrics["rollback_performed"] is True
     assert metrics["failure_category"] == "CHECKPOINT_ROLLBACK"
@@ -136,3 +136,60 @@ def test_metrics_returns_none_for_invalid_duration_inputs():
 
     assert metrics["duration_ms"] is None
     assert metrics["first_event_latency_ms"] is None
+
+
+def test_metrics_deduplicate_spans_and_task_subagent_pair():
+    timeline = [
+        {
+            "seq": 1,
+            "phase": "tool",
+            "event_type": "tool.start",
+            "component": "task",
+            "span_id": "task-1",
+            "status": "running",
+            "metadata": {},
+        },
+        {
+            "seq": 2,
+            "phase": "subagent",
+            "event_type": "subagent.start",
+            "component": "researcher",
+            "span_id": "sub-1",
+            "parent_span_id": "task-1",
+            "status": "running",
+            "metadata": {},
+        },
+        {
+            "seq": 3,
+            "phase": "subagent",
+            "event_type": "subagent.end",
+            "component": "researcher",
+            "span_id": "sub-1",
+            "parent_span_id": "task-1",
+            "status": "success",
+            "metadata": {},
+        },
+    ]
+
+    metrics = build_metrics(
+        None,
+        timeline,
+        failure_category="NONE",
+        data_completeness="complete",
+    )
+
+    assert metrics["subagent_count"] == 1
+    assert metrics["tool_call_count"] == 1
+    assert metrics["data_completeness"] == "complete"
+
+
+def test_metrics_deduplicate_repeated_error_for_same_span():
+    timeline = [
+        {"seq": 1, "phase": "tool", "event_type": "tool.error", "span_id": "tool-1", "status": "error"},
+        {"seq": 2, "phase": "tool", "event_type": "tool.error", "span_id": "tool-1", "status": "error"},
+    ]
+
+    metrics = build_metrics(None, timeline, failure_category="TOOL_ERROR")
+
+    assert metrics["tool_error_count"] == 1
+    assert metrics["errors"] == 1

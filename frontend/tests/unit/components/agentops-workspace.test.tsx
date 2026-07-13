@@ -33,4 +33,17 @@ describe("AgentOpsWorkspace", () => {
 
     expect(await screen.findByText("TOOL_ERROR")).toBeVisible();
   });
+
+  test("phase filter hides unrelated events", async () => {
+    const user = userEvent.setup();
+    renderWorkspace("mcp-auth-error");
+
+    expect(await screen.findByText("mcp.oauth.error")).toBeVisible();
+    expect(screen.getByText("run.start")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "MCP" }));
+
+    expect(screen.getByText("mcp.oauth.error")).toBeVisible();
+    expect(screen.queryByText("run.start")).not.toBeInTheDocument();
+  });
 });

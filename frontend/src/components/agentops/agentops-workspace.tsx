@@ -3,11 +3,18 @@
 import { Radio, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { useAgentOpsRuns, useRunDiagnostics } from "@/core/agentops/hooks";
+import {
+  useAgentOpsRuns,
+  useRunDiagnostics,
+  useRunTimeline,
+} from "@/core/agentops/hooks";
 import type { RunSummary } from "@/core/agentops/types";
 
+import { MetricsStrip } from "./metrics-strip";
+import { PhaseFilter, type PhaseFilterValue } from "./phase-filter";
 import { RunExplorer, type RunStatusFilter } from "./run-explorer";
 import { ErrorState, LoadingState } from "./states";
+import { Timeline } from "./timeline";
 
 export function AgentOpsWorkspace({
   initialRunId,
@@ -18,6 +25,7 @@ export function AgentOpsWorkspace({
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<RunStatusFilter>("all");
+  const [phaseFilter, setPhaseFilter] = useState<PhaseFilterValue>("all");
   const [selected, setSelected] = useState<RunSummary | null>(null);
   const status = statusFilter === "all" ? undefined : statusFilter;
   const runsQuery = useAgentOpsRuns({ status, limit: 50 });
@@ -37,6 +45,12 @@ export function AgentOpsWorkspace({
   const diagnosticsQuery = useRunDiagnostics(
     selected?.thread_id,
     selected?.run_id,
+    selected?.status,
+  );
+  const timelineQuery = useRunTimeline(
+    selected?.thread_id,
+    selected?.run_id,
+    { phases: phaseFilter === "all" ? undefined : [phaseFilter], limit: 200 },
     selected?.status,
   );
 
@@ -76,34 +90,58 @@ export function AgentOpsWorkspace({
           onSelect={setSelected}
         />
 
-        <section className="bg-background min-h-[28rem] min-w-0 border-r" aria-label="Run diagnostics">
+        <section className="bg-background flex min-h-[28rem] min-w-0 flex-col border-r" aria-label="Run diagnostics">
           <div className="border-b px-5 py-4">
             <p className="text-muted-foreground text-xs font-medium uppercase">Selected run</p>
             <h2 className="mt-1 truncate font-mono text-sm">
               {selected?.run_id ?? "No run selected"}
             </h2>
           </div>
-          {diagnosticsQuery.isLoading ? (
+          {diagnosticsQuery.isLoading || timelineQuery.isLoading ? (
             <LoadingState label="Loading diagnostics" />
           ) : null}
           {diagnosticsQuery.error ? (
             <ErrorState label={diagnosticsQuery.error.message} />
           ) : null}
-          {diagnosticsQuery.data ? (
-            <div className="p-5">
-              <p className="text-muted-foreground text-xs">Primary cause</p>
-              <p className="mt-2 font-mono text-xl font-semibold text-cyan-800 dark:text-cyan-200">
-                {diagnosticsQuery.data.failure_attribution.primary_cause}
-              </p>
-            </div>
+          {timelineQuery.error ? <ErrorState label={timelineQuery.error.message} /> : null}
+          {diagnosticsQuery.data && timelineQuery.data ? (
+            <>
+              <MetricsStrip
+                metrics={diagnosticsQuery.data.metrics}
+                timeline={diagnosticsQuery.data.timeline}
+              />
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex items-center border-b px-4 py-3">
+                  <h3 className="text-sm font-semibold">Execution Timeline</h3>
+                  <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                    {timelineQuery.data.items.length} events
+                  </span>
+                </div>
+                <PhaseFilter value={phaseFilter} onChange={setPhaseFilter} />
+                <div className="min-h-0 flex-1 overflow-auto">
+                  <Timeline items={timelineQuery.data.items} />
+                </div>
+              </div>
+            </>
           ) : null}
         </section>
 
         <aside className="bg-background min-h-72 p-5" aria-label="Root Cause">
           <p className="text-muted-foreground text-xs font-medium uppercase">Root Cause</p>
-          <p className="mt-3 text-sm leading-6">
-            Select a run to inspect deterministic attribution and evidence.
-          </p>
+          {diagnosticsQuery.data ? (
+            <>
+              <p className="mt-3 break-words font-mono text-lg font-semibold text-cyan-800 dark:text-cyan-200">
+                {diagnosticsQuery.data.failure_attribution.primary_cause}
+              </p>
+              <p className="text-muted-foreground mt-3 text-sm leading-6">
+                {diagnosticsQuery.data.failure_attribution.root_cause}
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 text-sm leading-6">
+              Select a run to inspect deterministic attribution and evidence.
+            </p>
+          )}
         </aside>
       </div>
     </main>

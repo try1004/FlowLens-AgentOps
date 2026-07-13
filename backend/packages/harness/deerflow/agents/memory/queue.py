@@ -207,6 +207,17 @@ class MemoryUpdateQueue:
             updater = MemoryUpdater()
 
             for context in contexts_to_process:
+                started_at = time.monotonic()
+                queue_delay_ms = max(
+                    0,
+                    int((datetime.now(UTC) - context.timestamp).total_seconds() * 1000),
+                )
+                self._record_diagnostic_event(
+                    context,
+                    "memory.update.start",
+                    status="running",
+                    metadata={"queue_delay_ms": queue_delay_ms},
+                )
                 try:
                     logger.info("Updating memory for thread %s", context.thread_id)
                     success = updater.update_memory(
@@ -217,11 +228,24 @@ class MemoryUpdateQueue:
                         reinforcement_detected=context.reinforcement_detected,
                         user_id=context.user_id,
                     )
+                    self._record_diagnostic_event(
+                        context,
+                        "memory.update.end",
+                        status="success" if success else "skipped",
+                        duration_ms=int((time.monotonic() - started_at) * 1000),
+                    )
                     if success:
                         logger.info("Memory updated successfully for thread %s", context.thread_id)
                     else:
                         logger.warning("Memory update skipped/failed for thread %s", context.thread_id)
                 except Exception as e:
+                    self._record_diagnostic_event(
+                        context,
+                        "memory.update.error",
+                        status="error",
+                        duration_ms=int((time.monotonic() - started_at) * 1000),
+                        metadata={"error_type": type(e).__name__},
+                    )
                     logger.error("Error updating memory for thread %s: %s", context.thread_id, e)
 
                 # Small delay between updates to avoid rate limiting
@@ -231,6 +255,31 @@ class MemoryUpdateQueue:
         finally:
             with self._lock:
                 self._processing = False
+
+    @staticmethod
+    def _record_diagnostic_event(
+        context: ConversationContext,
+        event_type: str,
+        *,
+        status: str,
+        duration_ms: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        recorder = context.diagnostic_recorder
+        if recorder is None:
+            return
+
+        try:
+            recorder.record_diagnostic_event_threadsafe(
+                event_type,
+                component="memory_updater",
+                status=status,
+                span_id=context.diagnostic_span_id,
+                duration_ms=duration_ms,
+                metadata=metadata or {},
+            )
+        except Exception:
+            logger.exception("Failed to record background memory diagnostic event")
 
     def flush(self) -> None:
         """Force immediate processing of the queue.

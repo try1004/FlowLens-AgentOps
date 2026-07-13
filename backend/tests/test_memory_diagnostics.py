@@ -110,3 +110,78 @@ def test_memory_queue_preserves_diagnostic_context_when_debouncing():
     assert queue._queue[0].messages == ["second"]
     assert queue._queue[0].diagnostic_recorder is recorder
     assert queue._queue[0].diagnostic_span_id == "memory-1"
+
+
+def test_memory_queue_records_start_and_end_from_background_thread():
+    recorder = _recorder()
+    queue = MemoryUpdateQueue()
+    updater = MagicMock()
+    updater.update_memory.return_value = True
+
+    with (
+        patch("deerflow.agents.memory.queue.get_memory_config", return_value=MemoryConfig(enabled=True)),
+        patch.object(queue, "_reset_timer"),
+        patch("deerflow.agents.memory.updater.MemoryUpdater", return_value=updater),
+    ):
+        queue.add(
+            thread_id="thread-1",
+            messages=["private conversation"],
+            diagnostic_recorder=recorder,
+            diagnostic_span_id="memory-1",
+        )
+        queue.flush()
+
+    calls = recorder.record_diagnostic_event_threadsafe.call_args_list
+    assert [call.args[0] for call in calls] == ["memory.update.start", "memory.update.end"]
+    assert calls[-1].kwargs["status"] == "success"
+    assert "private conversation" not in str(calls)
+
+
+def test_memory_queue_records_skipped_update_result():
+    recorder = _recorder()
+    queue = MemoryUpdateQueue()
+    updater = MagicMock()
+    updater.update_memory.return_value = False
+
+    with (
+        patch("deerflow.agents.memory.queue.get_memory_config", return_value=MemoryConfig(enabled=True)),
+        patch.object(queue, "_reset_timer"),
+        patch("deerflow.agents.memory.updater.MemoryUpdater", return_value=updater),
+    ):
+        queue.add(
+            thread_id="thread-1",
+            messages=["private conversation"],
+            diagnostic_recorder=recorder,
+            diagnostic_span_id="memory-1",
+        )
+        queue.flush()
+
+    call = recorder.record_diagnostic_event_threadsafe.call_args_list[-1]
+    assert call.args[0] == "memory.update.end"
+    assert call.kwargs["status"] == "skipped"
+    assert "private conversation" not in str(call)
+
+
+def test_memory_queue_records_error_without_message_content():
+    recorder = _recorder()
+    queue = MemoryUpdateQueue()
+    updater = MagicMock()
+    updater.update_memory.side_effect = RuntimeError("private conversation")
+
+    with (
+        patch("deerflow.agents.memory.queue.get_memory_config", return_value=MemoryConfig(enabled=True)),
+        patch.object(queue, "_reset_timer"),
+        patch("deerflow.agents.memory.updater.MemoryUpdater", return_value=updater),
+    ):
+        queue.add(
+            thread_id="thread-1",
+            messages=["private conversation"],
+            diagnostic_recorder=recorder,
+            diagnostic_span_id="memory-1",
+        )
+        queue.flush()
+
+    calls = recorder.record_diagnostic_event_threadsafe.call_args_list
+    assert [call.args[0] for call in calls] == ["memory.update.start", "memory.update.error"]
+    assert calls[-1].kwargs["metadata"]["error_type"] == "RuntimeError"
+    assert "private conversation" not in str(calls)

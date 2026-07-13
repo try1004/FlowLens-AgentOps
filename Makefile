@@ -1,9 +1,12 @@
 # DeerFlow - Unified Development Environment
 
-.PHONY: help config config-upgrade check install setup doctor detect-thread-boundaries detect-blocking-io dev dev-daemon start start-daemon stop up down clean docker-init docker-start docker-stop docker-logs docker-logs-frontend docker-logs-gateway
+.PHONY: help config config-upgrade check install setup doctor detect-thread-boundaries detect-blocking-io dev dev-daemon start start-daemon stop up down clean docker-init docker-start docker-stop docker-logs docker-logs-frontend docker-logs-gateway flowlens-demo flowlens-stop flowlens-check flowlens-benchmark
 
 BASH ?= bash
 BACKEND_UV_RUN = cd backend && uv run
+FLOWLENS_BENCHMARK_EVENTS ?= 2000
+FLOWLENS_BENCHMARK_ITERATIONS ?= 20
+FLOWLENS_BENCHMARK_OUTPUT ?= ../docs/assets/flowlens-benchmark.json
 
 # Detect OS for Windows compatibility
 ifeq ($(OS),Windows_NT)
@@ -37,6 +40,12 @@ help:
 	@echo "Docker Production Commands:"
 	@echo "  make up              - Build and start production Docker services (localhost:2026)"
 	@echo "  make down            - Stop and remove production Docker containers"
+	@echo ""
+	@echo "FlowLens AgentOps Commands:"
+	@echo "  make flowlens-demo      - Build and run the no-key Replay demo"
+	@echo "  make flowlens-stop      - Stop the Replay demo"
+	@echo "  make flowlens-check     - Run backend and frontend FlowLens gates"
+	@echo "  make flowlens-benchmark - Measure diagnostics aggregation locally"
 	@echo ""
 	@echo "Docker Development Commands:"
 	@echo "  make docker-init     - Pull the sandbox image"
@@ -159,3 +168,24 @@ up:
 # Stop and remove production containers
 down:
 	@$(RUN_WITH_GIT_BASH) ./scripts/deploy.sh down
+
+# ==========================================
+# FlowLens AgentOps Commands
+# ==========================================
+
+flowlens-demo:
+	docker compose -f docker/docker-compose-flowlens-demo.yaml up --build
+
+flowlens-stop:
+	docker compose -f docker/docker-compose-flowlens-demo.yaml down
+
+flowlens-check:
+	cd backend && uv run pytest tests/test_flowlens_*.py tests/test_agentops_runs_api.py tests/test_thread_run_diagnostics_api.py -q
+	cd backend && uv run ruff check packages/harness/deerflow/runtime/diagnostics app/gateway/routers/agentops.py app/gateway/routers/thread_runs.py
+	cd frontend && pnpm check
+	cd frontend && pnpm test
+	cd frontend && pnpm build
+	cd frontend && pnpm agentops:demo:build
+
+flowlens-benchmark:
+	cd backend && uv run python scripts/benchmark_flowlens.py --events $(FLOWLENS_BENCHMARK_EVENTS) --iterations $(FLOWLENS_BENCHMARK_ITERATIONS) --output $(FLOWLENS_BENCHMARK_OUTPUT)

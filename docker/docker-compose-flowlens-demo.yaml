@@ -1,0 +1,9 @@
+services:
+  flowlens-demo:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile.agentops-demo
+    ports:
+      - "${FLOWLENS_DEMO_PORT:-4173}:80"
+    restart: unless-stopped
+

@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, override
@@ -38,6 +39,8 @@ from typing import TYPE_CHECKING, override
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
+
+from deerflow.runtime.diagnostics.emitter import DiagnosticRecorder, find_diagnostic_recorder
 
 if TYPE_CHECKING:
     from deerflow.config.app_config import AppConfig
@@ -51,6 +54,7 @@ logger = logging.getLogger(__name__)
 _INJECT_TIMEOUT_SECONDS = 5.0
 
 _DATE_RE = re.compile(r"<current_date>([^<]+)</current_date>")
+_MEMORY_RE = re.compile(r"<memory>(.*?)</memory>", re.DOTALL)
 _DYNAMIC_CONTEXT_REMINDER_KEY = "dynamic_context_reminder"
 _SUMMARY_MESSAGE_NAME = "summary"
 
@@ -202,9 +206,82 @@ class DynamicContextMiddleware(AgentMiddleware):
         logger.info("DynamicContextMiddleware: midnight crossing detected — injected date update before current turn")
         return {"messages": [reminder_msg, user_msg]}
 
+    def _injection_stats(self, result: dict | None) -> dict[str, object]:
+        injection_enabled = self._app_config.memory.injection_enabled if self._app_config else True
+        if not injection_enabled:
+            return {"has_memory": False, "memory_chars": 0, "reason": "disabled"}
+        if result is None:
+            return {"has_memory": False, "memory_chars": 0, "reason": "no_update"}
+        messages = result.get("messages", []) if isinstance(result, dict) else []
+        reminder = messages[0] if messages else None
+        content = getattr(reminder, "content", "")
+        match = _MEMORY_RE.search(content) if isinstance(content, str) else None
+        memory_chars = len(match.group(1).strip()) if match else 0
+        return {
+            "has_memory": memory_chars > 0,
+            "memory_chars": memory_chars,
+            "reason": "injected" if memory_chars else "no_memory",
+        }
+
+    @staticmethod
+    def _record_injection_event(
+        recorder: DiagnosticRecorder | None,
+        event_type: str,
+        *,
+        status: str,
+        span_id: str,
+        duration_ms: int | None = None,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
+        if recorder is None:
+            return
+        try:
+            recorder.record_diagnostic_event(
+                event_type,
+                component="dynamic_context",
+                status=status,
+                span_id=span_id,
+                duration_ms=duration_ms,
+                metadata=metadata,
+            )
+        except Exception:
+            logger.warning("Failed to record Memory injection diagnostic event", exc_info=True)
+
+    @staticmethod
+    def _injection_span_id(runtime: Runtime) -> str:
+        context = runtime.context if runtime is not None and isinstance(runtime.context, dict) else {}
+        owner_id = context.get("run_id") or context.get("thread_id") or "unknown"
+        return f"memory-inject:{owner_id}:{time.time_ns()}"
+
     @override
     def before_agent(self, state, runtime: Runtime) -> dict | None:
-        return self._inject(state)
+        recorder = find_diagnostic_recorder(runtime)
+        span_id = self._injection_span_id(runtime)
+        started_at = time.monotonic()
+        self._record_injection_event(recorder, "memory.inject.start", status="running", span_id=span_id)
+        try:
+            result = self._inject(state)
+        except Exception as exc:
+            self._record_injection_event(
+                recorder,
+                "memory.inject.error",
+                status="error",
+                span_id=span_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                metadata={"error_type": type(exc).__name__},
+            )
+            raise
+        stats = self._injection_stats(result)
+        event_type = "memory.inject.end" if stats["has_memory"] else "memory.inject.skipped"
+        self._record_injection_event(
+            recorder,
+            event_type,
+            status="success" if stats["has_memory"] else "skipped",
+            span_id=span_id,
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+            metadata=stats,
+        )
+        return result
 
     @override
     async def abefore_agent(self, state, runtime: Runtime) -> dict | None:
@@ -219,14 +296,47 @@ class DynamicContextMiddleware(AgentMiddleware):
         # block for tens of minutes (OS TCP timeout).  Time-box injection so
         # the request degrades gracefully (no memory context) rather than
         # hanging.
+        recorder = find_diagnostic_recorder(runtime)
+        span_id = self._injection_span_id(runtime)
+        started_at = time.monotonic()
+        self._record_injection_event(recorder, "memory.inject.start", status="running", span_id=span_id)
         try:
-            return await asyncio.wait_for(
+            result = await asyncio.wait_for(
                 asyncio.to_thread(self._inject, state),
                 timeout=_INJECT_TIMEOUT_SECONDS,
             )
-        except TimeoutError:
+        except TimeoutError as exc:
             logger.warning(
                 "DynamicContextMiddleware: injection timed out (%.1fs); skipping memory/date injection for this turn",
                 _INJECT_TIMEOUT_SECONDS,
             )
+            self._record_injection_event(
+                recorder,
+                "memory.inject.error",
+                status="error",
+                span_id=span_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                metadata={"error_type": type(exc).__name__, "reason": "timeout"},
+            )
             return None
+        except Exception as exc:
+            self._record_injection_event(
+                recorder,
+                "memory.inject.error",
+                status="error",
+                span_id=span_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                metadata={"error_type": type(exc).__name__},
+            )
+            raise
+        stats = self._injection_stats(result)
+        event_type = "memory.inject.end" if stats["has_memory"] else "memory.inject.skipped"
+        self._record_injection_event(
+            recorder,
+            event_type,
+            status="success" if stats["has_memory"] else "skipped",
+            span_id=span_id,
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+            metadata=stats,
+        )
+        return result

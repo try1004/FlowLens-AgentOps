@@ -1,6 +1,7 @@
 """Middleware for memory mechanism."""
 
 import logging
+import time
 from typing import TYPE_CHECKING, override
 
 from langchain.agents import AgentState
@@ -11,6 +12,7 @@ from langgraph.runtime import Runtime
 from deerflow.agents.memory.message_processing import detect_correction, detect_reinforcement, filter_messages_for_memory
 from deerflow.agents.memory.queue import get_memory_queue
 from deerflow.config.memory_config import get_memory_config
+from deerflow.runtime.diagnostics.emitter import find_diagnostic_recorder
 from deerflow.runtime.user_context import get_effective_user_id
 
 if TYPE_CHECKING:
@@ -98,6 +100,8 @@ class MemoryMiddleware(AgentMiddleware[MemoryMiddlewareState]):
         # propagated, so we must store user_id explicitly in ConversationContext.
         user_id = get_effective_user_id()
         queue = get_memory_queue()
+        recorder = find_diagnostic_recorder(runtime)
+        diagnostic_span_id = f"memory-update:{thread_id}:{time.time_ns()}"
         queue.add(
             thread_id=thread_id,
             messages=filtered_messages,
@@ -105,6 +109,23 @@ class MemoryMiddleware(AgentMiddleware[MemoryMiddlewareState]):
             user_id=user_id,
             correction_detected=correction_detected,
             reinforcement_detected=reinforcement_detected,
+            diagnostic_recorder=recorder,
+            diagnostic_span_id=diagnostic_span_id,
         )
+        if recorder is not None:
+            try:
+                recorder.record_diagnostic_event(
+                    "memory.update.queued",
+                    component="memory_updater",
+                    status="queued",
+                    span_id=diagnostic_span_id,
+                    metadata={
+                        "message_count": len(filtered_messages),
+                        "correction_detected": correction_detected,
+                        "reinforcement_detected": reinforcement_detected,
+                    },
+                )
+            except Exception:
+                logger.warning("Failed to record Memory queue diagnostic event", exc_info=True)
 
         return None

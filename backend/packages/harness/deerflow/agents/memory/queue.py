@@ -1,13 +1,18 @@
 """Memory update queue with debounce mechanism."""
 
+from __future__ import annotations
+
 import logging
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from deerflow.config.memory_config import get_memory_config
+
+if TYPE_CHECKING:
+    from deerflow.runtime.diagnostics.emitter import DiagnosticRecorder
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +28,8 @@ class ConversationContext:
     user_id: str | None = None
     correction_detected: bool = False
     reinforcement_detected: bool = False
+    diagnostic_recorder: DiagnosticRecorder | None = None
+    diagnostic_span_id: str | None = None
 
 
 class MemoryUpdateQueue:
@@ -57,6 +64,8 @@ class MemoryUpdateQueue:
         user_id: str | None = None,
         correction_detected: bool = False,
         reinforcement_detected: bool = False,
+        diagnostic_recorder: DiagnosticRecorder | None = None,
+        diagnostic_span_id: str | None = None,
     ) -> None:
         """Add a conversation to the update queue.
 
@@ -82,6 +91,8 @@ class MemoryUpdateQueue:
                 user_id=user_id,
                 correction_detected=correction_detected,
                 reinforcement_detected=reinforcement_detected,
+                diagnostic_recorder=diagnostic_recorder,
+                diagnostic_span_id=diagnostic_span_id,
             )
             self._reset_timer()
 
@@ -95,6 +106,8 @@ class MemoryUpdateQueue:
         user_id: str | None = None,
         correction_detected: bool = False,
         reinforcement_detected: bool = False,
+        diagnostic_recorder: DiagnosticRecorder | None = None,
+        diagnostic_span_id: str | None = None,
     ) -> None:
         """Add a conversation and start processing immediately in the background."""
         config = get_memory_config()
@@ -109,6 +122,8 @@ class MemoryUpdateQueue:
                 user_id=user_id,
                 correction_detected=correction_detected,
                 reinforcement_detected=reinforcement_detected,
+                diagnostic_recorder=diagnostic_recorder,
+                diagnostic_span_id=diagnostic_span_id,
             )
             self._schedule_timer(0)
 
@@ -123,6 +138,8 @@ class MemoryUpdateQueue:
         user_id: str | None,
         correction_detected: bool,
         reinforcement_detected: bool,
+        diagnostic_recorder: DiagnosticRecorder | None,
+        diagnostic_span_id: str | None,
     ) -> None:
         queue_key = self._queue_key(thread_id, user_id, agent_name)
         existing_context = next(
@@ -138,6 +155,8 @@ class MemoryUpdateQueue:
             user_id=user_id,
             correction_detected=merged_correction_detected,
             reinforcement_detected=merged_reinforcement_detected,
+            diagnostic_recorder=diagnostic_recorder or (existing_context.diagnostic_recorder if existing_context is not None else None),
+            diagnostic_span_id=diagnostic_span_id or (existing_context.diagnostic_span_id if existing_context is not None else None),
         )
 
         self._queue = [context for context in self._queue if self._queue_key(context.thread_id, context.user_id, context.agent_name) != queue_key]

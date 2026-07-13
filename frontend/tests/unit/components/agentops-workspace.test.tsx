@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { AgentOpsWorkspace } from "@/components/agentops/agentops-workspace";
 import { DiagnosticsSourceProvider } from "@/core/agentops/context";
@@ -45,5 +45,43 @@ describe("AgentOpsWorkspace", () => {
 
     expect(screen.getByText("mcp.oauth.error")).toBeVisible();
     expect(screen.queryByText("run.start")).not.toBeInTheDocument();
+  });
+
+  test("root cause evidence opens the matching redacted event", async () => {
+    const user = userEvent.setup();
+    renderWorkspace("tool-error");
+
+    await user.click(
+      await screen.findByRole("button", { name: /evidence event 4/i }),
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: /event 4 details/i }),
+    ).toBeVisible();
+    expect(screen.getByText("ToolException")).toBeVisible();
+    expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
+  });
+
+  test("export uses the source export contract", async () => {
+    const user = userEvent.setup();
+    const source = renderWorkspace("tool-error");
+    const exportSpy = vi.spyOn(source, "exportDiagnostics");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+      () => undefined,
+    );
+    const createObjectURL = vi.fn(() => "blob:flowlens-export");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: createObjectURL },
+      revokeObjectURL: { configurable: true, value: revokeObjectURL },
+    });
+
+    await user.click(
+      await screen.findByRole("button", { name: /export diagnostics/i }),
+    );
+
+    expect(exportSpy).toHaveBeenCalledOnce();
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledOnce();
   });
 });

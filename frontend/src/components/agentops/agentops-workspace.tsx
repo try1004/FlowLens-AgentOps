@@ -9,7 +9,10 @@ import {
   useRunTimeline,
 } from "@/core/agentops/hooks";
 import type { RunSummary } from "@/core/agentops/types";
+import type { TimelineItem } from "@/core/agentops/types";
 
+import { DiagnosticsPanel } from "./diagnostics-panel";
+import { EventDetailSheet } from "./event-detail-sheet";
 import { MetricsStrip } from "./metrics-strip";
 import { PhaseFilter, type PhaseFilterValue } from "./phase-filter";
 import { RunExplorer, type RunStatusFilter } from "./run-explorer";
@@ -27,6 +30,7 @@ export function AgentOpsWorkspace({
   const [statusFilter, setStatusFilter] = useState<RunStatusFilter>("all");
   const [phaseFilter, setPhaseFilter] = useState<PhaseFilterValue>("all");
   const [selected, setSelected] = useState<RunSummary | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<TimelineItem | null>(null);
   const status = statusFilter === "all" ? undefined : statusFilter;
   const runsQuery = useAgentOpsRuns({ status, limit: 50 });
   const runs = useMemo(() => runsQuery.data?.items ?? [], [runsQuery.data]);
@@ -119,31 +123,31 @@ export function AgentOpsWorkspace({
                 </div>
                 <PhaseFilter value={phaseFilter} onChange={setPhaseFilter} />
                 <div className="min-h-0 flex-1 overflow-auto">
-                  <Timeline items={timelineQuery.data.items} />
+                  <Timeline items={timelineQuery.data.items} onSelect={setSelectedEvent} />
                 </div>
               </div>
             </>
           ) : null}
         </section>
 
-        <aside className="bg-background min-h-72 p-5" aria-label="Root Cause">
-          <p className="text-muted-foreground text-xs font-medium uppercase">Root Cause</p>
-          {diagnosticsQuery.data ? (
-            <>
-              <p className="mt-3 break-words font-mono text-lg font-semibold text-cyan-800 dark:text-cyan-200">
-                {diagnosticsQuery.data.failure_attribution.primary_cause}
-              </p>
-              <p className="text-muted-foreground mt-3 text-sm leading-6">
-                {diagnosticsQuery.data.failure_attribution.root_cause}
-              </p>
-            </>
-          ) : (
-            <p className="mt-3 text-sm leading-6">
-              Select a run to inspect deterministic attribution and evidence.
-            </p>
-          )}
-        </aside>
+        {diagnosticsQuery.data && selected ? (
+          <DiagnosticsPanel
+            failure={diagnosticsQuery.data.failure_attribution}
+            threadId={selected.thread_id}
+            runId={selected.run_id}
+            onEvidenceSelect={(seq) => {
+              setSelectedEvent(
+                diagnosticsQuery.data.timeline.find((item) => item.seq === seq) ?? null,
+              );
+            }}
+          />
+        ) : (
+          <aside className="bg-background min-h-72 p-5" aria-label="Root Cause">
+            <p className="text-sm">Select a run to inspect deterministic attribution.</p>
+          </aside>
+        )}
       </div>
+      <EventDetailSheet item={selectedEvent} onClose={() => setSelectedEvent(null)} />
     </main>
   );
 }

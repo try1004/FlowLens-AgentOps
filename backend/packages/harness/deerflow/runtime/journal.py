@@ -65,6 +65,10 @@ class RunJournal(BaseCallbackHandler):
         self._pending_progress_delayed = False
         self._progress_dirty = False
         self._last_progress_flush = 0.0
+        try:
+            self._diagnostic_owner_loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+        except RuntimeError:
+            self._diagnostic_owner_loop = None
 
         # Token accumulators
         self._total_input_tokens = 0
@@ -495,6 +499,111 @@ class RunJournal(BaseCallbackHandler):
             category="middleware",
             content={"name": name, "hook": hook, "action": action, "changes": changes},
         )
+
+    @staticmethod
+    def _diagnostic_metadata(
+        *,
+        component: str,
+        status: str,
+        span_id: str | None,
+        parent_span_id: str | None,
+        duration_ms: int | None,
+        metadata: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "component": component,
+            "status": status,
+            "span_id": span_id,
+            "parent_span_id": parent_span_id,
+            "duration_ms": duration_ms,
+            **(metadata or {}),
+        }
+
+    def record_diagnostic_event(
+        self,
+        event_type: str,
+        *,
+        component: str,
+        status: str,
+        content: str | dict[str, Any] = "",
+        span_id: str | None = None,
+        parent_span_id: str | None = None,
+        duration_ms: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Buffer a privacy-safe diagnostic event without affecting control flow."""
+
+        try:
+            self._diagnostic_owner_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        try:
+            self._put(
+                event_type=event_type,
+                category="trace",
+                content=content,
+                metadata=self._diagnostic_metadata(
+                    component=component,
+                    status=status,
+                    span_id=span_id,
+                    parent_span_id=parent_span_id,
+                    duration_ms=duration_ms,
+                    metadata=metadata,
+                ),
+            )
+        except Exception:
+            logger.warning("Failed to buffer diagnostic event %s", event_type, exc_info=True)
+
+    def record_diagnostic_event_threadsafe(
+        self,
+        event_type: str,
+        *,
+        component: str,
+        status: str,
+        content: str | dict[str, Any] = "",
+        span_id: str | None = None,
+        parent_span_id: str | None = None,
+        duration_ms: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Schedule a direct event-store write on the journal's owner loop."""
+
+        loop = self._diagnostic_owner_loop
+        if loop is None or loop.is_closed():
+            logger.warning("Cannot record background diagnostic event %s: owner loop unavailable", event_type)
+            return
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                self._store.put(
+                    thread_id=self.thread_id,
+                    run_id=self.run_id,
+                    event_type=event_type,
+                    category="trace",
+                    content=content,
+                    metadata=self._diagnostic_metadata(
+                        component=component,
+                        status=status,
+                        span_id=span_id,
+                        parent_span_id=parent_span_id,
+                        duration_ms=duration_ms,
+                        metadata=metadata,
+                    ),
+                    created_at=datetime.now(UTC).isoformat(),
+                ),
+                loop,
+            )
+        except Exception:
+            logger.warning("Failed to schedule background diagnostic event %s", event_type, exc_info=True)
+            return
+
+        def _log_write_failure(done: Any) -> None:
+            try:
+                done.result()
+            except Exception:
+                logger.warning("Failed to persist background diagnostic event %s", event_type, exc_info=True)
+
+        future.add_done_callback(_log_write_failure)
 
     async def flush(self) -> None:
         """Force flush remaining buffer. Called in worker's finally block."""

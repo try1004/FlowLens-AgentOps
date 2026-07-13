@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ActivityIcon,
   BugIcon,
   ChevronsUpDown,
   GlobeIcon,
@@ -9,6 +10,7 @@ import {
   Settings2Icon,
   SettingsIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -88,6 +90,13 @@ export function WorkspaceNavMenu() {
                 sideOffset={4}
               >
                 <DropdownMenuGroup>
+                  <Link href="/agentops">
+                    <DropdownMenuItem>
+                      <ActivityIcon />
+                      AgentOps
+                    </DropdownMenuItem>
+                  </Link>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => {
                       setSettingsDefaultSection("appearance");

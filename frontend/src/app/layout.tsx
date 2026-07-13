@@ -8,8 +8,9 @@ import { I18nProvider } from "@/core/i18n/context";
 import { detectLocaleServer } from "@/core/i18n/server";
 
 export const metadata: Metadata = {
-  title: "DeerFlow",
-  description: "A LangChain-based framework for building super agents.",
+  title: "FlowLens AgentOps",
+  description:
+    "Runtime observability and deterministic failure attribution for multi-Agent systems.",
 };
 
 export default async function RootLayout({

@@ -123,8 +123,6 @@ FlowLens does not claim authorship of the DeerFlow runtime modules. See [NOTICE]
 
 ## Verified Evidence
 
-Snapshot recorded locally on 2026-07-13:
-
 | Gate                               | Result                                                             |
 | ---------------------------------- | ------------------------------------------------------------------ |
 | Focused backend FlowLens/API suite | 53 tests passed                                                    |

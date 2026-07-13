@@ -21,10 +21,16 @@ for (const viewport of viewports) {
   test(`${viewport.name} layout keeps diagnostics usable`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    await page.getByRole("button", { name: /tool error, error/i }).click();
 
-    await expect(page.getByText("TOOL_ERROR")).toBeVisible();
-    await expect(page.getByLabel("Run Explorer")).toBeVisible();
+    if (viewport.width < 1100) {
+      await page.getByRole("button", { name: "Open run explorer" }).click();
+      await expect(page.getByRole("dialog", { name: "Run Explorer drawer" })).toBeVisible();
+      await page.getByRole("button", { name: /tool error, error/i }).click();
+      await expect(page.getByRole("dialog", { name: "Run Explorer drawer" })).toBeHidden();
+    } else {
+      await page.getByRole("button", { name: /tool error, error/i }).click();
+    }
+
     await expect(page.getByText("Duration", { exact: true })).toBeVisible();
 
     const timelineHeading = page.getByRole("heading", {
@@ -33,9 +39,14 @@ for (const viewport of viewports) {
     await timelineHeading.scrollIntoViewIfNeeded();
     await expect(timelineHeading).toBeVisible();
 
+    if (viewport.width < 1100) {
+      await page.getByRole("tab", { name: "Root cause" }).click();
+    }
+
     const rootCause = page.getByLabel("Root Cause");
     await rootCause.scrollIntoViewIfNeeded();
     await expect(rootCause).toBeVisible();
+    await expect(page.getByText("TOOL_ERROR")).toBeVisible();
 
     const evidence = page.getByRole("button", { name: "Evidence event 4" });
     await evidence.scrollIntoViewIfNeeded();

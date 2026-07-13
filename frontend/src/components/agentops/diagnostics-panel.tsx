@@ -52,7 +52,7 @@ export function DiagnosticsPanel({
   }
 
   return (
-    <aside className="bg-background min-h-72 overflow-y-auto p-5" aria-label="Root Cause">
+    <aside className="bg-background h-full min-h-72 overflow-y-auto p-5" aria-label="Root Cause">
       <div className="flex items-center gap-2">
         <FileSearch className="size-4 text-cyan-700 dark:text-cyan-300" aria-hidden />
         <h2 className="text-sm font-semibold">Root Cause</h2>

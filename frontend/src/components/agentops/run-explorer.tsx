@@ -1,4 +1,4 @@
-import { Activity, CheckCircle2, Clock3, Search, XCircle } from "lucide-react";
+import { Activity, CheckCircle2, Clock3, Search, X, XCircle } from "lucide-react";
 
 import type { RunSummary } from "@/core/agentops/types";
 
@@ -32,6 +32,7 @@ export function RunExplorer({
   error,
   onSearchChange,
   onStatusFilterChange,
+  onClose,
   onSelect,
 }: {
   runs: RunSummary[];
@@ -42,6 +43,7 @@ export function RunExplorer({
   error: Error | null;
   onSearchChange: (value: string) => void;
   onStatusFilterChange: (value: RunStatusFilter) => void;
+  onClose?: () => void;
   onSelect: (run: RunSummary) => void;
 }) {
   const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -54,7 +56,7 @@ export function RunExplorer({
 
   return (
     <aside
-      className="bg-background flex min-h-96 flex-col border-r min-[1100px]:min-h-0"
+      className="bg-background flex h-full min-h-0 flex-col border-r"
       aria-label="Run Explorer"
     >
       <div className="border-b px-4 py-4">
@@ -64,6 +66,17 @@ export function RunExplorer({
           <span className="text-muted-foreground ml-auto text-xs tabular-nums">
             {runs.length}
           </span>
+          {onClose ? (
+            <button
+              type="button"
+              aria-label="Close run explorer"
+              title="Close run explorer"
+              onClick={onClose}
+              className="hover:bg-muted flex size-7 items-center justify-center rounded-md min-[1100px]:hidden"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          ) : null}
         </div>
 
         <label className="relative block">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Radio, ShieldCheck } from "lucide-react";
+import { FileSearch, ListFilter, Radio, Rows3, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -31,6 +31,8 @@ export function AgentOpsWorkspace({
   const [phaseFilter, setPhaseFilter] = useState<PhaseFilterValue>("all");
   const [selected, setSelected] = useState<RunSummary | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<TimelineItem | null>(null);
+  const [compactView, setCompactView] = useState<"timeline" | "cause">("timeline");
+  const [runsOpen, setRunsOpen] = useState(false);
   const status = statusFilter === "all" ? undefined : statusFilter;
   const runsQuery = useAgentOpsRuns({ status, limit: 50 });
   const runs = useMemo(() => runsQuery.data?.items ?? [], [runsQuery.data]);
@@ -81,20 +83,83 @@ export function AgentOpsWorkspace({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[1100px]:grid-cols-[minmax(15rem,18rem)_minmax(28rem,1fr)_minmax(18rem,22rem)] min-[1100px]:overflow-hidden">
-        <RunExplorer
-          runs={runs}
-          selectedRunId={selected?.run_id}
-          search={search}
-          statusFilter={statusFilter}
-          isLoading={runsQuery.isLoading}
-          error={runsQuery.error}
-          onSearchChange={setSearch}
-          onStatusFilterChange={setStatusFilter}
-          onSelect={setSelected}
-        />
+      <nav
+        className="bg-background flex h-12 shrink-0 items-center gap-2 border-b px-3 min-[1100px]:hidden"
+        aria-label="Compact AgentOps panels"
+      >
+        <button
+          type="button"
+          aria-label="Open run explorer"
+          onClick={() => setRunsOpen(true)}
+          className="hover:bg-muted flex h-8 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium"
+        >
+          <ListFilter className="size-3.5" aria-hidden />
+          Runs
+        </button>
+        <div
+          role="tablist"
+          aria-label="Diagnostic view"
+          className="bg-muted grid min-w-0 flex-1 grid-cols-2 rounded-md p-0.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={compactView === "timeline"}
+            onClick={() => setCompactView("timeline")}
+            className="aria-selected:bg-background flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium aria-selected:shadow-sm"
+          >
+            <Rows3 className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">Timeline</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={compactView === "cause"}
+            onClick={() => setCompactView("cause")}
+            className="aria-selected:bg-background flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium aria-selected:shadow-sm"
+          >
+            <FileSearch className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">Root cause</span>
+          </button>
+        </div>
+      </nav>
 
-        <section className="bg-background flex min-h-[28rem] min-w-0 flex-col border-r" aria-label="Run diagnostics">
+      <div className="relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden min-[1100px]:grid-cols-[minmax(15rem,18rem)_minmax(28rem,1fr)_minmax(18rem,22rem)]">
+        {runsOpen ? (
+          <button
+            type="button"
+            aria-label="Dismiss run explorer"
+            onClick={() => setRunsOpen(false)}
+            className="fixed inset-0 z-30 bg-black/20 min-[1100px]:hidden"
+          />
+        ) : null}
+        <div
+          role={runsOpen ? "dialog" : undefined}
+          aria-modal={runsOpen ? true : undefined}
+          aria-label={runsOpen ? "Run Explorer drawer" : undefined}
+          className={`${runsOpen ? "fixed inset-y-0 left-0 z-40 block w-[calc(100vw-2rem)] max-w-sm shadow-xl" : "hidden"} min-[1100px]:static min-[1100px]:z-auto min-[1100px]:block min-[1100px]:w-auto min-[1100px]:max-w-none min-[1100px]:shadow-none`}
+        >
+          <RunExplorer
+            runs={runs}
+            selectedRunId={selected?.run_id}
+            search={search}
+            statusFilter={statusFilter}
+            isLoading={runsQuery.isLoading}
+            error={runsQuery.error}
+            onSearchChange={setSearch}
+            onStatusFilterChange={setStatusFilter}
+            onClose={() => setRunsOpen(false)}
+            onSelect={(run) => {
+              setSelected(run);
+              setRunsOpen(false);
+            }}
+          />
+        </div>
+
+        <section
+          className={`${compactView === "timeline" ? "flex" : "hidden"} bg-background min-h-0 min-w-0 flex-col border-r min-[1100px]:flex`}
+          aria-label="Run diagnostics"
+        >
           <div className="border-b px-5 py-4">
             <p className="text-muted-foreground text-xs font-medium uppercase">Selected run</p>
             <h2 className="mt-1 truncate font-mono text-sm">
@@ -130,22 +195,26 @@ export function AgentOpsWorkspace({
           ) : null}
         </section>
 
-        {diagnosticsQuery.data && selected ? (
-          <DiagnosticsPanel
-            failure={diagnosticsQuery.data.failure_attribution}
-            threadId={selected.thread_id}
-            runId={selected.run_id}
-            onEvidenceSelect={(seq) => {
-              setSelectedEvent(
-                diagnosticsQuery.data.timeline.find((item) => item.seq === seq) ?? null,
-              );
-            }}
-          />
-        ) : (
-          <aside className="bg-background min-h-72 p-5" aria-label="Root Cause">
-            <p className="text-sm">Select a run to inspect deterministic attribution.</p>
-          </aside>
-        )}
+        <div
+          className={`${compactView === "cause" ? "block" : "hidden"} min-h-0 min-[1100px]:block`}
+        >
+          {diagnosticsQuery.data && selected ? (
+            <DiagnosticsPanel
+              failure={diagnosticsQuery.data.failure_attribution}
+              threadId={selected.thread_id}
+              runId={selected.run_id}
+              onEvidenceSelect={(seq) => {
+                setSelectedEvent(
+                  diagnosticsQuery.data.timeline.find((item) => item.seq === seq) ?? null,
+                );
+              }}
+            />
+          ) : (
+            <aside className="bg-background h-full min-h-72 p-5" aria-label="Root Cause">
+              <p className="text-sm">Select a run to inspect deterministic attribution.</p>
+            </aside>
+          )}
+        </div>
       </div>
       <EventDetailSheet item={selectedEvent} onClose={() => setSelectedEvent(null)} />
     </main>

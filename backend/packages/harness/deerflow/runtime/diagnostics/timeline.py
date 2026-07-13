@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .models import TimelineItem, TimelinePhase, TimelineStatus
+from .models import DataCompleteness, TimelineItem, TimelinePhase, TimelineStatus
 
 _RUNTIME_CATEGORIES = {"error", "outputs", "lifecycle"}
 
@@ -37,6 +37,10 @@ def _phase_for(event_type: str, category: str) -> TimelinePhase:
         return "tool"
     if event_type.startswith("subagent."):
         return "subagent"
+    if event_type.startswith("mcp."):
+        return "mcp"
+    if event_type.startswith("memory."):
+        return "memory"
     if category == "middleware" or event_type.startswith("middleware:"):
         return "middleware"
     if event_type.startswith("run.") or category in _RUNTIME_CATEGORIES:
@@ -66,6 +70,12 @@ def _component_for(event_type: str, phase: TimelinePhase, content: Any, metadata
         return str(metadata.get("tool_name") or content_dict.get("name") or metadata.get("name") or "tool")
     if phase == "subagent":
         return str(metadata.get("subagent") or metadata.get("agent") or "subagent")
+    if phase == "mcp":
+        server_name = str(metadata.get("server_name") or "mcp")
+        tool_name = metadata.get("tool_name")
+        return f"{server_name}.{tool_name}" if tool_name else server_name
+    if phase == "memory":
+        return str(metadata.get("component") or "memory")
     if phase == "middleware":
         return str(metadata.get("middleware") or event_type.removeprefix("middleware:") or "middleware")
     if phase == "runtime":
@@ -102,7 +112,8 @@ def _string_metadata(metadata: dict[str, Any], key: str) -> str | None:
 def normalize_event(event: dict[str, Any]) -> dict[str, Any]:
     """Normalize one run event into a timeline item dict."""
 
-    metadata = _dict_or_empty(event.get("metadata"))
+    raw_metadata = event.get("metadata")
+    metadata = _dict_or_empty(raw_metadata)
     content = event.get("content")
     event_type = str(event.get("event_type") or "")
     category = str(event.get("category") or "")
@@ -117,6 +128,9 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any]:
         status=_status_for(event_type, phase, category),
         summary=_summary_for(event_type, content, metadata),
         duration_ms=_duration_ms(metadata),
+        span_id=_string_metadata(metadata, "span_id"),
+        parent_span_id=_string_metadata(metadata, "parent_span_id"),
+        malformed=raw_metadata is not None and not isinstance(raw_metadata, dict),
         metadata=metadata,
     ).as_dict()
 
@@ -125,3 +139,24 @@ def build_timeline(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return normalized timeline items sorted by sequence and timestamp."""
 
     return [normalize_event(event) for event in sorted(events, key=lambda item: (item.get("seq") or 0, item.get("created_at") or ""))]
+
+
+def paginate_timeline(
+    items: list[dict[str, Any]],
+    *,
+    limit: int,
+    after_seq: int | None,
+) -> dict[str, Any]:
+    """Return an ascending cursor page from normalized timeline items."""
+
+    filtered = [item for item in items if after_seq is None or int(item.get("seq") or 0) > after_seq]
+    page_items = filtered[:limit]
+    has_more = len(filtered) > limit
+    completeness: DataCompleteness = "partial" if has_more else "complete"
+    return {
+        "items": page_items,
+        "has_more": has_more,
+        "next_after_seq": int(page_items[-1]["seq"]) if has_more and page_items else None,
+        "data_completeness": completeness,
+        "warnings": [],
+    }

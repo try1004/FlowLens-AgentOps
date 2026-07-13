@@ -72,10 +72,12 @@ class RunEventStore(abc.ABC):
         *,
         event_types: list[str] | None = None,
         limit: int = 500,
+        before_seq: int | None = None,
+        after_seq: int | None = None,
     ) -> list[dict]:
         """Return the full event stream for a run, ordered by seq ascending.
 
-        Optionally filter by event_types.
+        Optionally filter by event_types and sequence cursors.
         """
 
     @abc.abstractmethod

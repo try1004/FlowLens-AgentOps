@@ -1,4 +1,5 @@
 from deerflow.runtime.diagnostics import models
+from deerflow.runtime.diagnostics import timeline as timeline_module
 from deerflow.runtime.diagnostics.timeline import build_timeline
 
 
@@ -157,3 +158,45 @@ def test_timeline_handles_malformed_content_and_metadata():
     assert timeline[0]["phase"] == "model"
     assert timeline[0]["metadata"] == {}
     assert timeline[0]["summary"] == "llm.ai.response"
+    assert timeline[0]["malformed"] is True
+
+
+def test_timeline_maps_mcp_memory_and_span_metadata():
+    items = build_timeline(
+        [
+            _event(
+                1,
+                "mcp.tool.start",
+                "trace",
+                metadata={
+                    "server_name": "github",
+                    "tool_name": "search_code",
+                    "span_id": "m1",
+                    "parent_span_id": "tool-1",
+                },
+            ),
+            _event(
+                2,
+                "memory.inject.end",
+                "trace",
+                metadata={"memory_chars": 120, "status": "success"},
+            ),
+        ]
+    )
+
+    assert [item["phase"] for item in items] == ["mcp", "memory"]
+    assert items[0]["component"] == "github.search_code"
+    assert items[0]["span_id"] == "m1"
+    assert items[0]["parent_span_id"] == "tool-1"
+    assert items[1]["component"] == "memory"
+
+
+def test_paginate_timeline_returns_cursor_and_partial_state():
+    assert hasattr(timeline_module, "paginate_timeline")
+
+    page = timeline_module.paginate_timeline([{"seq": 1}, {"seq": 2}, {"seq": 3}], limit=2, after_seq=None)
+
+    assert [item["seq"] for item in page["items"]] == [1, 2]
+    assert page["has_more"] is True
+    assert page["next_after_seq"] == 2
+    assert page["data_completeness"] == "partial"

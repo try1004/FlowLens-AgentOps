@@ -90,12 +90,17 @@ class MemoryRunEventStore(RunEventStore):
             # Return the latest `limit` records, ascending
             return messages[-limit:]
 
-    async def list_events(self, thread_id, run_id, *, event_types=None, limit=500):
+    async def list_events(self, thread_id, run_id, *, event_types=None, limit=500, before_seq=None, after_seq=None):
         all_events = self._events.get(thread_id, [])
         filtered = [e for e in all_events if e["run_id"] == run_id]
         if event_types is not None:
             filtered = [e for e in filtered if e["event_type"] in event_types]
-        return filtered[:limit]
+        if before_seq is not None:
+            filtered = [e for e in filtered if e["seq"] < before_seq]
+        if after_seq is not None:
+            filtered = [e for e in filtered if e["seq"] > after_seq]
+            return filtered[:limit]
+        return filtered[-limit:] if before_seq is not None else filtered[:limit]
 
     async def list_messages_by_run(self, thread_id, run_id, *, limit=50, before_seq=None, after_seq=None):
         all_events = self._events.get(thread_id, [])

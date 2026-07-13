@@ -216,6 +216,8 @@ class DbRunEventStore(RunEventStore):
         *,
         event_types=None,
         limit=500,
+        before_seq=None,
+        after_seq=None,
         user_id: str | None | _AutoSentinel = AUTO,
     ):
         resolved_user_id = resolve_user_id(user_id, method_name="DbRunEventStore.list_events")
@@ -224,10 +226,20 @@ class DbRunEventStore(RunEventStore):
             stmt = stmt.where(RunEventRow.user_id == resolved_user_id)
         if event_types:
             stmt = stmt.where(RunEventRow.event_type.in_(event_types))
-        stmt = stmt.order_by(RunEventRow.seq.asc()).limit(limit)
+        if before_seq is not None:
+            stmt = stmt.where(RunEventRow.seq < before_seq)
+        if after_seq is not None:
+            stmt = stmt.where(RunEventRow.seq > after_seq)
+        if before_seq is not None and after_seq is None:
+            stmt = stmt.order_by(RunEventRow.seq.desc()).limit(limit)
+        else:
+            stmt = stmt.order_by(RunEventRow.seq.asc()).limit(limit)
         async with self._sf() as session:
             result = await session.execute(stmt)
-            return [self._row_to_dict(r) for r in result.scalars()]
+            rows = list(result.scalars())
+            if before_seq is not None and after_seq is None:
+                rows.reverse()
+            return [self._row_to_dict(r) for r in rows]
 
     async def list_messages_by_run(
         self,

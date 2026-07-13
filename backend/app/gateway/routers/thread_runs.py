@@ -16,18 +16,21 @@ import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.gateway.authz import require_permission
 from app.gateway.deps import get_checkpointer, get_current_user, get_feedback_repo, get_run_event_store, get_run_manager, get_run_store, get_stream_bridge
 from app.gateway.pagination import trim_run_message_page
 from app.gateway.services import sse_consumer, start_run, wait_for_run_completion
 from deerflow.runtime import RunRecord, RunStatus, serialize_channel_values
-from deerflow.runtime.diagnostics import build_diagnostics_response, build_timeline_response
+from deerflow.runtime.diagnostics import build_diagnostics_response, build_export_response, build_timeline_response
+from deerflow.runtime.diagnostics.models import TimelinePhase
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/threads", tags=["runs"])
+_EVENT_STORE_AVAILABILITY_ERRORS = (OSError, TimeoutError, SQLAlchemyError)
 
 
 # ---------------------------------------------------------------------------
@@ -139,6 +142,28 @@ async def _get_run_or_404(thread_id: str, run_id: str, request: Request) -> RunR
     if record is None or record.thread_id != thread_id:
         raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
     return record
+
+
+async def _load_diagnostic_events(
+    event_store: Any,
+    thread_id: str,
+    run_id: str,
+    *,
+    limit: int,
+    after_seq: int | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    kwargs: dict[str, Any] = {"limit": limit}
+    if after_seq is not None:
+        kwargs["after_seq"] = after_seq
+    try:
+        return await event_store.list_events(thread_id, run_id, **kwargs), None
+    except _EVENT_STORE_AVAILABILITY_ERRORS as exc:
+        logger.warning("FlowLens event store unavailable for run %s", run_id, exc_info=True)
+        return [], {
+            "code": "event_store_unavailable",
+            "message": f"Timeline events are unavailable ({type(exc).__name__}).",
+            "seq": None,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -434,14 +459,29 @@ async def get_run_timeline(
     thread_id: str,
     run_id: str,
     request: Request,
-    limit: int = Query(default=2000, le=5000, ge=1),
+    limit: int = Query(default=200, le=2000, ge=1),
+    after_seq: int | None = Query(default=None, ge=0),
+    phase: list[TimelinePhase] | None = Query(default=None),
 ) -> dict:
     """Return the normalized FlowLens timeline for a run."""
 
     record = await _get_run_or_404(thread_id, run_id, request)
     event_store = get_run_event_store(request)
-    events = await event_store.list_events(thread_id, run_id, limit=limit)
-    return build_timeline_response(record, events)
+    fetch_limit = 2001 if phase else limit + 1
+    events, warning = await _load_diagnostic_events(
+        event_store,
+        thread_id,
+        run_id,
+        limit=fetch_limit,
+        after_seq=after_seq,
+    )
+    return build_timeline_response(
+        record,
+        events,
+        limit=limit,
+        phases=set(phase) if phase else None,
+        degraded_warning=warning,
+    )
 
 
 @router.get("/{thread_id}/runs/{run_id}/diagnostics")
@@ -450,14 +490,34 @@ async def get_run_diagnostics(
     thread_id: str,
     run_id: str,
     request: Request,
-    limit: int = Query(default=2000, le=5000, ge=1),
+    limit: int = Query(default=5000, le=5000, ge=1),
 ) -> dict:
     """Return FlowLens timeline, metrics, and failure attribution for a run."""
 
     record = await _get_run_or_404(thread_id, run_id, request)
     event_store = get_run_event_store(request)
-    events = await event_store.list_events(thread_id, run_id, limit=limit)
-    return build_diagnostics_response(record, events)
+    events, warning = await _load_diagnostic_events(event_store, thread_id, run_id, limit=limit + 1)
+    return build_diagnostics_response(record, events, limit=limit, degraded_warning=warning)
+
+
+@router.get("/{thread_id}/runs/{run_id}/diagnostics/export")
+@require_permission("runs", "read", owner_check=True)
+async def export_run_diagnostics(
+    thread_id: str,
+    run_id: str,
+    request: Request,
+    limit: int = Query(default=5000, le=5000, ge=1),
+) -> JSONResponse:
+    """Download a redacted FlowLens diagnostics snapshot."""
+
+    record = await _get_run_or_404(thread_id, run_id, request)
+    event_store = get_run_event_store(request)
+    events, warning = await _load_diagnostic_events(event_store, thread_id, run_id, limit=limit + 1)
+    payload = build_export_response(record, events, limit=limit, degraded_warning=warning)
+    return JSONResponse(
+        payload,
+        headers={"Content-Disposition": f'attachment; filename="flowlens-{run_id}.json"'},
+    )
 
 
 @router.get("/{thread_id}/token-usage", response_model=ThreadTokenUsageResponse)

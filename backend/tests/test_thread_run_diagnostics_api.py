@@ -81,7 +81,7 @@ def test_run_timeline_returns_normalized_events():
     assert body["thread_id"] == "thread-diag"
     assert body["timeline"][0]["phase"] == "tool"
     assert body["timeline"][1]["status"] == "error"
-    event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=2000)
+    event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=201)
 
 
 def test_run_diagnostics_returns_metrics_and_failure_attribution():
@@ -99,7 +99,7 @@ def test_run_diagnostics_returns_metrics_and_failure_attribution():
     assert body["metrics"]["total_tokens"] == 321
     assert body["failure_attribution"]["category"] == "TOOL_ERROR"
     assert body["timeline"][1]["summary"] == "network denied"
-    event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=25)
+    event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=26)
 
 
 def test_diagnostics_returns_404_for_wrong_thread():
@@ -110,3 +110,81 @@ def test_diagnostics_returns_404_for_wrong_thread():
 
     assert response.status_code == 404
     assert "run-diag" in response.json()["detail"]
+
+
+def test_timeline_supports_cursor_and_reports_partial():
+    events = [
+        {
+            "seq": seq,
+            "event_type": "tool.start",
+            "category": "trace",
+            "content": {"name": "bash"},
+            "metadata": {"tool_name": "bash", "span_id": f"tool-{seq}"},
+            "created_at": f"2026-01-01T00:00:{seq:02d}+00:00",
+        }
+        for seq in (11, 12, 13)
+    ]
+    event_store = _make_event_store(events)
+    app = _make_app(event_store=event_store, run_manager=_make_run_manager())
+
+    with TestClient(app) as client:
+        response = client.get("/api/threads/thread-diag/runs/run-diag/timeline?limit=2&after_seq=10")
+
+    assert response.status_code == 200
+    assert [item["seq"] for item in response.json()["items"]] == [11, 12]
+    assert response.json()["data_completeness"] == "partial"
+    assert response.json()["has_more"] is True
+    assert response.json()["next_after_seq"] == 12
+    event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=3, after_seq=10)
+
+
+def test_export_never_contains_credentials():
+    events = _tool_error_events()
+    events[1]["content"] = "Authorization: Bearer secret-token"
+    events[1]["metadata"]["api_key"] = "sk-private-value"
+    app = _make_app(event_store=_make_event_store(events), run_manager=_make_run_manager())
+
+    with TestClient(app) as client:
+        response = client.get("/api/threads/thread-diag/runs/run-diag/diagnostics/export")
+
+    assert response.status_code == 200
+    assert "secret-token" not in response.text
+    assert "sk-private-value" not in response.text
+    assert response.headers["content-disposition"].endswith('filename="flowlens-run-diag.json"')
+
+
+def test_diagnostics_degrades_when_event_store_is_unavailable():
+    event_store = MagicMock()
+    event_store.list_events = AsyncMock(side_effect=OSError("event database unavailable"))
+    app = _make_app(event_store=event_store, run_manager=_make_run_manager())
+
+    with TestClient(app) as client:
+        response = client.get("/api/threads/thread-diag/runs/run-diag/diagnostics")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data_completeness"] == "degraded"
+    assert body["metrics"]["total_tokens"] == 321
+    assert body["warnings"][0]["code"] == "event_store_unavailable"
+
+
+def test_timeline_reports_malformed_metadata_warning():
+    events = [
+        {
+            "seq": 1,
+            "event_type": "llm.ai.response",
+            "category": "message",
+            "content": "safe",
+            "metadata": "broken",
+            "created_at": "2026-01-01T00:00:01+00:00",
+        }
+    ]
+    app = _make_app(event_store=_make_event_store(events), run_manager=_make_run_manager())
+
+    with TestClient(app) as client:
+        response = client.get("/api/threads/thread-diag/runs/run-diag/timeline")
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        {"code": "malformed_metadata", "message": "Event metadata was not an object.", "seq": 1}
+    ]

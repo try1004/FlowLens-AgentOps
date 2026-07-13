@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from deerflow.runtime.runs.cursor import decode_run_cursor
 from deerflow.runtime.runs.store.base import RunStore
 
 
@@ -57,6 +58,33 @@ class MemoryRunStore(RunStore):
     async def list_by_thread(self, thread_id, *, user_id=None, limit=100):
         results = [r for r in self._runs.values() if r["thread_id"] == thread_id and (user_id is None or r.get("user_id") == user_id)]
         results.sort(key=lambda r: r["created_at"], reverse=True)
+        return results[:limit]
+
+    async def list_recent(
+        self,
+        *,
+        user_id,
+        limit=50,
+        cursor=None,
+        status=None,
+        started_after=None,
+        started_before=None,
+    ):
+        results = [run for run in self._runs.values() if user_id is None or run.get("user_id") == user_id]
+        if status is not None:
+            results = [run for run in results if run.get("status") == status]
+        if started_after is not None:
+            results = [run for run in results if run["created_at"] > started_after]
+        if started_before is not None:
+            results = [run for run in results if run["created_at"] < started_before]
+        if cursor is not None:
+            decoded = decode_run_cursor(cursor)
+            results = [
+                run
+                for run in results
+                if (run["created_at"], run["run_id"]) < (decoded.created_at, decoded.run_id)
+            ]
+        results.sort(key=lambda run: (run["created_at"], run["run_id"]), reverse=True)
         return results[:limit]
 
     async def update_status(self, run_id, status, *, error=None):

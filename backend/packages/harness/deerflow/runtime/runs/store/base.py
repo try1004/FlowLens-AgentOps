@@ -52,6 +52,20 @@ class RunStore(abc.ABC):
     ) -> list[dict[str, Any]]:
         pass
 
+    async def list_recent(
+        self,
+        *,
+        user_id: str | None,
+        limit: int = 50,
+        cursor: str | None = None,
+        status: str | None = None,
+        started_after: str | None = None,
+        started_before: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return recent runs across threads for one user."""
+
+        raise NotImplementedError
+
     @abc.abstractmethod
     async def update_status(
         self,

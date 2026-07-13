@@ -11,10 +11,11 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from deerflow.persistence.run.model import RunRow
+from deerflow.runtime.runs.cursor import decode_run_cursor
 from deerflow.runtime.runs.store.base import RunStore
 from deerflow.runtime.user_context import AUTO, _AutoSentinel, resolve_user_id
 from deerflow.utils.time import coerce_iso
@@ -155,6 +156,40 @@ class RunRepository(RunStore):
         async with self._sf() as session:
             result = await session.execute(stmt)
             return [self._row_to_dict(r) for r in result.scalars()]
+
+    async def list_recent(
+        self,
+        *,
+        user_id: str | None | _AutoSentinel = AUTO,
+        limit: int = 50,
+        cursor: str | None = None,
+        status: str | None = None,
+        started_after: str | None = None,
+        started_before: str | None = None,
+    ) -> list[dict[str, Any]]:
+        resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.list_recent")
+        stmt = select(RunRow)
+        if resolved_user_id is not None:
+            stmt = stmt.where(RunRow.user_id == resolved_user_id)
+        if status is not None:
+            stmt = stmt.where(RunRow.status == status)
+        if started_after is not None:
+            stmt = stmt.where(RunRow.created_at > datetime.fromisoformat(started_after.replace("Z", "+00:00")))
+        if started_before is not None:
+            stmt = stmt.where(RunRow.created_at < datetime.fromisoformat(started_before.replace("Z", "+00:00")))
+        if cursor is not None:
+            decoded = decode_run_cursor(cursor)
+            cursor_time = datetime.fromisoformat(decoded.created_at.replace("Z", "+00:00"))
+            stmt = stmt.where(
+                or_(
+                    RunRow.created_at < cursor_time,
+                    and_(RunRow.created_at == cursor_time, RunRow.run_id < decoded.run_id),
+                )
+            )
+        stmt = stmt.order_by(RunRow.created_at.desc(), RunRow.run_id.desc()).limit(limit)
+        async with self._sf() as session:
+            result = await session.execute(stmt)
+            return [self._row_to_dict(row) for row in result.scalars()]
 
     async def update_status(self, run_id, status, *, error=None) -> bool:
         values: dict[str, Any] = {"status": status, "updated_at": datetime.now(UTC)}

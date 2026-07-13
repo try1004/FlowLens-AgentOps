@@ -3,6 +3,8 @@
 Uses a temp SQLite DB to test ORM-backed CRUD operations.
 """
 
+import base64
+import json
 import re
 
 import pytest
@@ -11,6 +13,59 @@ from sqlalchemy.dialects import postgresql
 from deerflow.persistence.run import RunRepository
 from deerflow.runtime import RunManager, RunStatus
 from deerflow.runtime.runs.store.base import RunStore
+from deerflow.runtime.runs.store.memory import MemoryRunStore
+
+
+def _cursor(created_at: str, run_id: str) -> str:
+    payload = json.dumps({"created_at": created_at, "run_id": run_id}, separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
+
+
+@pytest.mark.anyio
+async def test_memory_run_store_list_recent_is_user_isolated_and_cursor_paginated():
+    store = MemoryRunStore()
+    await store.put("r-old", thread_id="t1", user_id="u1", status="success", created_at="2026-01-01T00:00:00+00:00")
+    await store.put("r-new", thread_id="t2", user_id="u1", status="error", created_at="2026-01-03T00:00:00+00:00")
+    await store.put("r-other", thread_id="t3", user_id="u2", status="error", created_at="2026-01-04T00:00:00+00:00")
+
+    first_page = await store.list_recent(
+        user_id="u1",
+        limit=1,
+        cursor=None,
+        status=None,
+        started_after=None,
+        started_before=None,
+    )
+    second_page = await store.list_recent(
+        user_id="u1",
+        limit=2,
+        cursor=_cursor(first_page[0]["created_at"], first_page[0]["run_id"]),
+        status=None,
+        started_after=None,
+        started_before=None,
+    )
+
+    assert [row["run_id"] for row in first_page] == ["r-new"]
+    assert [row["run_id"] for row in second_page] == ["r-old"]
+
+
+@pytest.mark.anyio
+async def test_memory_run_store_list_recent_filters_status_and_time_window():
+    store = MemoryRunStore()
+    await store.put("r1", thread_id="t1", user_id="u1", status="error", created_at="2026-01-01T00:00:00+00:00")
+    await store.put("r2", thread_id="t2", user_id="u1", status="success", created_at="2026-01-02T00:00:00+00:00")
+    await store.put("r3", thread_id="t3", user_id="u1", status="error", created_at="2026-01-03T00:00:00+00:00")
+
+    rows = await store.list_recent(
+        user_id="u1",
+        limit=20,
+        cursor=None,
+        status="error",
+        started_after="2026-01-01T12:00:00+00:00",
+        started_before="2026-01-04T00:00:00+00:00",
+    )
+
+    assert [row["run_id"] for row in rows] == ["r3"]
 
 
 async def _make_repo(tmp_path):
@@ -143,6 +198,26 @@ class TestRunRepository:
         rows = await repo.list_by_thread("t1", user_id="alice")
         assert len(rows) == 1
         assert rows[0]["user_id"] == "alice"
+        await _cleanup()
+
+    @pytest.mark.anyio
+    async def test_list_recent_orders_by_created_at_and_run_id(self, tmp_path):
+        repo = await _make_repo(tmp_path)
+        created_at = "2026-01-02T00:00:00+00:00"
+        await repo.put("run-a", thread_id="t1", user_id="alice", created_at=created_at)
+        await repo.put("run-b", thread_id="t2", user_id="alice", created_at=created_at)
+        await repo.put("run-c", thread_id="t3", user_id="bob", created_at="2026-01-03T00:00:00+00:00")
+
+        rows = await repo.list_recent(
+            user_id="alice",
+            limit=20,
+            cursor=None,
+            status=None,
+            started_after=None,
+            started_before=None,
+        )
+
+        assert [row["run_id"] for row in rows] == ["run-b", "run-a"]
         await _cleanup()
 
     @pytest.mark.anyio

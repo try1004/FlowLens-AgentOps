@@ -11,6 +11,7 @@ from app.gateway.config import get_gateway_config
 from app.gateway.csrf_middleware import CSRFMiddleware, get_configured_cors_origins
 from app.gateway.deps import langgraph_runtime
 from app.gateway.routers import (
+    agentops,
     agents,
     artifacts,
     assistants_compat,
@@ -390,6 +391,9 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
 
     # Thread Runs API (LangGraph Platform-compatible runs lifecycle)
     app.include_router(thread_runs.router)
+
+    # FlowLens AgentOps API (user-scoped cross-thread run index)
+    app.include_router(agentops.router)
 
     # Stateless Runs API (stream/wait without a pre-existing thread)
     app.include_router(runs.router)

@@ -424,6 +424,36 @@ class RunManager:
                     logger.warning("Failed to map store row for run %s", run_id, exc_info=True)
         return sorted(records_by_id.values(), key=lambda record: record.created_at, reverse=True)[:limit]
 
+    async def list_recent(
+        self,
+        *,
+        user_id: str | None,
+        limit: int = 50,
+        cursor: str | None = None,
+        status: str | None = None,
+        started_after: str | None = None,
+        started_before: str | None = None,
+    ) -> list[RunRecord]:
+        """Return user-scoped recent runs across all threads."""
+
+        if self._store is None:
+            return []
+        rows = await self._store.list_recent(
+            user_id=user_id,
+            limit=limit,
+            cursor=cursor,
+            status=status,
+            started_after=started_after,
+            started_before=started_before,
+        )
+        records: list[RunRecord] = []
+        for row in rows:
+            try:
+                records.append(self._record_from_store(row))
+            except Exception:
+                logger.warning("Failed to map recent run row %s", row.get("run_id"), exc_info=True)
+        return records
+
     async def set_status(self, run_id: str, status: RunStatus, *, error: str | None = None) -> None:
         """Transition a run to a new status."""
         async with self._lock:

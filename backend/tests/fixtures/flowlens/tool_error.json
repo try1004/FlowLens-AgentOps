@@ -1,0 +1,8 @@
+{
+  "record": {"status": "error", "error": "Tool execution failed", "abort_action": "interrupt"},
+  "expected_primary_cause": "TOOL_ERROR",
+  "events": [
+    {"event_type": "tool.start", "category": "trace", "metadata": {"component": "bash", "status": "running", "span_id": "tool-1", "tool_name": "bash"}},
+    {"event_type": "tool.error", "category": "trace", "metadata": {"component": "bash", "status": "error", "span_id": "tool-1", "duration_ms": 18, "tool_name": "bash", "error_type": "ToolException"}}
+  ]
+}

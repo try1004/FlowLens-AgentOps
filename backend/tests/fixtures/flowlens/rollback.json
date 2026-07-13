@@ -1,0 +1,9 @@
+{
+  "record": {"status": "error", "error": "Rolled back by user", "abort_action": "rollback"},
+  "expected_primary_cause": "CHECKPOINT_ROLLBACK",
+  "events": [
+    {"event_type": "tool.error", "category": "trace", "metadata": {"component": "bash", "status": "error", "span_id": "tool-1", "tool_name": "bash", "error_type": "ToolException"}},
+    {"event_type": "checkpoint.rollback.start", "category": "trace", "metadata": {"component": "checkpoint", "status": "running", "span_id": "rollback-1", "pre_run_checkpoint_id": "checkpoint-before-run"}},
+    {"event_type": "checkpoint.rollback.end", "category": "trace", "metadata": {"component": "checkpoint", "status": "success", "span_id": "rollback-1", "duration_ms": 12, "pre_run_checkpoint_id": "checkpoint-before-run", "restored_checkpoint_id": "checkpoint-restored"}}
+  ]
+}

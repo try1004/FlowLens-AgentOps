@@ -50,11 +50,29 @@ def _phase_for(event_type: str, category: str) -> TimelinePhase:
     return "unknown"
 
 
-def _status_for(event_type: str, phase: TimelinePhase, category: str) -> TimelineStatus:
+def _status_for(
+    event_type: str,
+    phase: TimelinePhase,
+    category: str,
+    metadata: dict[str, Any],
+) -> TimelineStatus:
     if phase == "unknown":
         return "unknown"
     if event_type.endswith(".error") or event_type == "llm.error" or category == "error":
         return "error"
+
+    diagnostic_status = str(metadata.get("status") or "").casefold()
+    if diagnostic_status in {"pending", "queued"}:
+        return "pending"
+    if diagnostic_status == "running":
+        return "running"
+    if diagnostic_status == "success":
+        return "success"
+    if diagnostic_status in {"error", "failed", "timeout", "timed_out", "cancelled"}:
+        return "error"
+    if diagnostic_status == "skipped":
+        return "skipped"
+
     if event_type.endswith(".start"):
         return "running"
     if event_type.endswith(".end") or event_type.endswith(".result") or event_type.endswith(".response"):
@@ -125,7 +143,7 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any]:
         phase=phase,
         event_type=event_type,
         component=_component_for(event_type, phase, content, metadata),
-        status=_status_for(event_type, phase, category),
+        status=_status_for(event_type, phase, category, metadata),
         summary=_summary_for(event_type, content, metadata),
         duration_ms=_duration_ms(metadata),
         span_id=_string_metadata(metadata, "span_id"),

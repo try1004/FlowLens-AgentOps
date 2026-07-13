@@ -1,0 +1,11 @@
+{
+  "record": {"status": "success", "error": null, "abort_action": "interrupt"},
+  "expected_primary_cause": "NONE",
+  "events": [
+    {"event_type": "tool.start", "category": "trace", "metadata": {"component": "web_search", "status": "running", "span_id": "tool-1", "tool_name": "web_search"}},
+    {"event_type": "tool.error", "category": "trace", "metadata": {"component": "web_search", "status": "error", "span_id": "tool-1", "duration_ms": 21, "tool_name": "web_search", "error_type": "TransientToolError"}},
+    {"event_type": "tool.start", "category": "trace", "metadata": {"component": "web_search", "status": "running", "span_id": "tool-2", "tool_name": "web_search"}},
+    {"event_type": "tool.end", "category": "trace", "metadata": {"component": "web_search", "status": "success", "span_id": "tool-2", "duration_ms": 16, "tool_name": "web_search"}},
+    {"event_type": "run.end", "category": "lifecycle", "metadata": {"component": "runtime", "status": "success", "span_id": "run-1"}}
+  ]
+}

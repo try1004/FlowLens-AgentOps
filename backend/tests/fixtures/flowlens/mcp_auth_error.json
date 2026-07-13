@@ -1,0 +1,8 @@
+{
+  "record": {"status": "error", "error": "MCP authorization failed", "abort_action": "interrupt"},
+  "expected_primary_cause": "MCP_AUTH_ERROR",
+  "events": [
+    {"event_type": "mcp.oauth.refresh", "category": "trace", "metadata": {"component": "github", "status": "running", "span_id": "oauth-1", "server_name": "github", "grant_type": "client_credentials"}},
+    {"event_type": "mcp.oauth.error", "category": "trace", "metadata": {"component": "github", "status": "error", "span_id": "oauth-1", "duration_ms": 42, "server_name": "github", "grant_type": "client_credentials", "error_type": "HTTPStatusError"}}
+  ]
+}

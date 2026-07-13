@@ -1,0 +1,8 @@
+{
+  "record": {"status": "error", "error": "Delegated task timed out", "abort_action": "interrupt"},
+  "expected_primary_cause": "SUBAGENT_TIMEOUT",
+  "events": [
+    {"event_type": "subagent.start", "category": "trace", "metadata": {"component": "researcher", "status": "running", "span_id": "subagent-1", "parent_span_id": "tool-1", "subagent": "researcher"}},
+    {"event_type": "subagent.timeout", "category": "trace", "metadata": {"component": "researcher", "status": "error", "span_id": "subagent-1", "parent_span_id": "tool-1", "duration_ms": 300000, "subagent": "researcher", "error_type": "TimeoutError"}}
+  ]
+}

@@ -1,4 +1,4 @@
-"""Redact credentials and private memory content from diagnostics."""
+"""Redact credentials and sensitive memory content from diagnostics."""
 
 from __future__ import annotations
 

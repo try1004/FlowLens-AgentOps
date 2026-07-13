@@ -1,0 +1,9 @@
+{
+  "record": {"status": "error", "error": "Memory persistence failed", "abort_action": "interrupt"},
+  "expected_primary_cause": "MEMORY_ERROR",
+  "events": [
+    {"event_type": "memory.update.queued", "category": "trace", "metadata": {"component": "memory_updater", "status": "queued", "span_id": "memory-1"}},
+    {"event_type": "memory.update.start", "category": "trace", "metadata": {"component": "memory_updater", "status": "running", "span_id": "memory-1", "queue_delay_ms": 7}},
+    {"event_type": "memory.update.error", "category": "trace", "metadata": {"component": "memory_updater", "status": "error", "span_id": "memory-1", "duration_ms": 31, "error_type": "OSError"}}
+  ]
+}

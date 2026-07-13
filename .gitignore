@@ -56,7 +56,9 @@ web/
 backend/Dockerfile.langgraph
 config.yaml.bak
 .playwright-mcp
+.superpowers/
 /frontend/test-results/
 /frontend/playwright-report/
+/docs/assets/flowlens-benchmark-*.local.json
 .gstack/
 .worktrees

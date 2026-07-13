@@ -14,10 +14,48 @@ from deerflow.mcp.client import build_servers_config
 from deerflow.mcp.oauth import build_oauth_tool_interceptor, get_initial_oauth_headers
 from deerflow.mcp.session_pool import get_session_pool
 from deerflow.reflection import resolve_variable
+from deerflow.runtime.diagnostics.emitter import find_diagnostic_recorder
+from deerflow.runtime.diagnostics.redaction import redact_value
 from deerflow.tools.sync import make_sync_tool_wrapper
 from deerflow.tools.types import Runtime
 
 logger = logging.getLogger(__name__)
+_SENSITIVE_METADATA_KEYS = {
+    "authorization",
+    "cookie",
+    "headers",
+    "access_token",
+    "refresh_token",
+    "client_secret",
+    "password",
+    "secret",
+}
+
+
+def _safe_mcp_tool_metadata(
+    tool: BaseTool,
+    *,
+    server_name: str,
+    transport: str,
+) -> dict[str, Any]:
+    """Return bounded MCP metadata without connection secrets."""
+
+    source = tool.metadata if isinstance(tool.metadata, dict) else {}
+    safe = {
+        key: redact_value(value, max_string_length=200)
+        for key, value in source.items()
+        if isinstance(key, str) and key.casefold() not in _SENSITIVE_METADATA_KEYS
+    }
+    prefix = f"{server_name}_"
+    original_name = tool.name[len(prefix) :] if tool.name.startswith(prefix) else tool.name
+    safe.update(
+        {
+            "mcp_server": server_name,
+            "mcp_tool": original_name,
+            "mcp_transport": transport,
+        }
+    )
+    return safe
 
 
 def _extract_thread_id(runtime: Runtime | None) -> str:
@@ -126,13 +164,31 @@ def _make_session_pool_tool(
         original_name = original_name[len(prefix) :]
 
     pool = get_session_pool()
+    transport = str(connection.get("transport") or "stdio")
+    diagnostic_metadata = _safe_mcp_tool_metadata(tool, server_name=server_name, transport=transport)
 
     async def call_with_persistent_session(
         runtime: Runtime | None = None,
         **arguments: Any,
     ) -> Any:
         thread_id = _extract_thread_id(runtime)
-        session = await pool.get_session(server_name, thread_id, connection)
+        session, reused = await pool.acquire_session(server_name, thread_id, connection)
+        recorder = find_diagnostic_recorder(runtime)
+        if recorder is not None:
+            try:
+                recorder.record_diagnostic_event(
+                    "mcp.session.reused" if reused else "mcp.session.start",
+                    component=server_name,
+                    status="success",
+                    span_id=f"mcp-session:{server_name}:{thread_id}",
+                    metadata={
+                        "server_name": server_name,
+                        "transport": transport,
+                        "reused": reused,
+                    },
+                )
+            except Exception:
+                logger.warning("Failed to record MCP session diagnostic event", exc_info=True)
 
         if tool_interceptors:
             from langchain_mcp_adapters.interceptors import MCPToolCallRequest
@@ -175,7 +231,7 @@ def _make_session_pool_tool(
         args_schema=tool.args_schema,
         coroutine=call_with_persistent_session,
         response_format="content_and_artifact",
-        metadata=tool.metadata,
+        metadata=diagnostic_metadata,
     )
 
 
@@ -275,6 +331,7 @@ async def get_mcp_tools() -> list[BaseTool]:
 
             if tool_server is not None:
                 transport = servers_config[tool_server].get("transport", "stdio")
+                tool.metadata = _safe_mcp_tool_metadata(tool, server_name=tool_server, transport=str(transport))
                 if transport == "stdio":
                     wrapped_tools.append(_make_session_pool_tool(tool, tool_server, servers_config[tool_server], tool_interceptors))
                 else:

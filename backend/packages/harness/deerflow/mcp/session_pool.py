@@ -123,13 +123,13 @@ class MCPSessionPool:
             except Exception:
                 logger.warning("Error closing MCP session", exc_info=True)
 
-    async def get_session(
+    async def acquire_session(
         self,
         server_name: str,
         scope_key: str,
         connection: dict[str, Any],
-    ) -> ClientSession:
-        """Get or create a persistent MCP session.
+    ) -> tuple[ClientSession, bool]:
+        """Get or create a persistent MCP session and report whether it was reused.
 
         If an existing session was created in a different (or closed) event
         loop, it is evicted and replaced with a fresh one owned by a task on
@@ -141,7 +141,7 @@ class MCPSessionPool:
             connection: Connection configuration for ``create_session``.
 
         Returns:
-            An initialized ``ClientSession``.
+            An initialized ``ClientSession`` and a reuse flag.
         """
         key = (server_name, scope_key)
         current_loop = asyncio.get_running_loop()
@@ -162,7 +162,7 @@ class MCPSessionPool:
                 session, loop, ent_task, ent_close = self._entries[key]
                 if loop is current_loop and not loop.is_closed():
                     self._entries.move_to_end(key)
-                    return session
+                    return session, True
                 # Session belongs to a different/closed event loop – evict it.
                 self._entries.pop(key)
                 evicted.append((loop, ent_task, ent_close, False))
@@ -210,7 +210,7 @@ class MCPSessionPool:
         # Phase 2b: a concurrent creation for this key is already in progress on
         # this loop — share its result rather than create a duplicate session.
         if join is not None:
-            return await asyncio.shield(join)
+            return await asyncio.shield(join), True
 
         assert ready is not None and close_evt is not None and task is not None
 
@@ -260,6 +260,17 @@ class MCPSessionPool:
             await self._shutdown(close_evt, task)
             raise asyncio.CancelledError("MCP session pool was closed while the session was being created")
         logger.info("Created persistent MCP session for %s/%s", server_name, scope_key)
+        return session, False
+
+    async def get_session(
+        self,
+        server_name: str,
+        scope_key: str,
+        connection: dict[str, Any],
+    ) -> ClientSession:
+        """Compatibility wrapper returning only the initialized session."""
+
+        session, _ = await self.acquire_session(server_name, scope_key, connection)
         return session
 
     # ------------------------------------------------------------------

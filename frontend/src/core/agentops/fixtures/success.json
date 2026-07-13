@@ -1,0 +1,15 @@
+{
+  "fixture_version": 1,
+  "id": "success",
+  "label": "Healthy run",
+  "description": "A completed research task with one successful tool span.",
+  "run": {"run_id":"success","thread_id":"demo-thread","status":"success","created_at":"2026-07-13T08:00:00Z","updated_at":"2026-07-13T08:00:02Z","model_name":"demo-reasoner","total_tokens":1240,"llm_call_count":2,"message_count":3},
+  "timeline": {"run_id":"success","thread_id":"demo-thread","items":[
+    {"seq":1,"timestamp":"2026-07-13T08:00:00.020Z","phase":"runtime","event_type":"run.start","component":"runtime","status":"running","summary":"Run accepted","duration_ms":null,"span_id":"run-success","parent_span_id":null,"malformed":false,"metadata":{"status":"running"}},
+    {"seq":2,"timestamp":"2026-07-13T08:00:00.410Z","phase":"tool","event_type":"tool.start","component":"web_search","status":"running","summary":"Search started","duration_ms":null,"span_id":"tool-success","parent_span_id":"run-success","malformed":false,"metadata":{"tool_name":"web_search","status":"running"}},
+    {"seq":3,"timestamp":"2026-07-13T08:00:00.790Z","phase":"tool","event_type":"tool.end","component":"web_search","status":"success","summary":"Search completed","duration_ms":380,"span_id":"tool-success","parent_span_id":"run-success","malformed":false,"metadata":{"tool_name":"web_search","status":"success"}},
+    {"seq":4,"timestamp":"2026-07-13T08:00:02.000Z","phase":"runtime","event_type":"run.end","component":"runtime","status":"success","summary":"Run completed","duration_ms":2000,"span_id":"run-success","parent_span_id":null,"malformed":false,"metadata":{"status":"success"}}
+  ],"timeline":[],"has_more":false,"next_after_seq":null,"data_completeness":"complete","warnings":[]},
+  "diagnostics": {"run_id":"success","thread_id":"demo-thread","status":"success","metrics":{"duration_ms":2000,"total_events":4,"total_tokens":1240,"tool_calls":1,"errors":0,"tool_call_count":1,"tool_error_count":0,"subagent_count":0,"subagent_error_count":0,"rollback_performed":false,"final_status":"success","failure_category":"NONE","data_completeness":"complete","first_event_latency_ms":20},"failure_attribution":{"category":"NONE","primary_cause":"NONE","contributing_causes":[],"phase":"runtime","confidence":1,"root_cause":"Run completed successfully.","evidence":[],"suggested_action":"No action required."},"items":[],"timeline":[],"has_more":false,"next_after_seq":null,"data_completeness":"complete","warnings":[]},
+  "explanations": {"en":"The run completed normally and all observed spans reached a successful terminal state.","zh":"本次运行正常完成，所有已观测执行跨度均进入成功终态。"}
+}

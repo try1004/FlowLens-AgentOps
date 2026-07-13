@@ -10,6 +10,7 @@ import type {
   runMetricsSchema,
   runStatusSchema,
   runSummarySchema,
+  replayFixtureSchema,
   timelineItemSchema,
   timelinePageSchema,
   timelinePhaseSchema,
@@ -20,6 +21,7 @@ export type AttributionEvidence = z.infer<typeof attributionEvidenceSchema>;
 export type DataCompleteness = z.infer<typeof dataCompletenessSchema>;
 export type DiagnosticsResponse = z.infer<typeof diagnosticsResponseSchema>;
 export type ExplanationResponse = z.infer<typeof explanationResponseSchema>;
+export type ReplayFixture = z.infer<typeof replayFixtureSchema>;
 export type FailureAttribution = z.infer<typeof failureAttributionSchema>;
 export type RunListPage = z.infer<typeof runListPageSchema>;
 export type RunMetrics = z.infer<typeof runMetricsSchema>;

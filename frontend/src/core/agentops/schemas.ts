@@ -204,3 +204,32 @@ export const explanationResponseSchema = z
     primary_cause: z.string(),
   })
   .passthrough();
+
+export const replayFixtureSchema = z
+  .object({
+    fixture_version: z.literal(1),
+    id: z.string().min(1),
+    label: z.string().min(1),
+    description: z.string().min(1),
+    run: runSummarySchema,
+    timeline: timelinePageSchema,
+    diagnostics: diagnosticsResponseSchema,
+    explanations: z
+      .object({
+        en: z.string().min(1),
+        zh: z.string().min(1),
+      })
+      .strict(),
+  })
+  .strict()
+  .superRefine((fixture, context) => {
+    const timelineSeqs = new Set(fixture.timeline.items.map((item) => item.seq));
+    for (const evidence of fixture.diagnostics.failure_attribution.evidence) {
+      if (evidence.seq !== null && !timelineSeqs.has(evidence.seq)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Diagnostic evidence seq ${evidence.seq} is absent from the Timeline`,
+        });
+      }
+    }
+  });

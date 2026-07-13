@@ -38,23 +38,7 @@ Checkpoint 能恢复状态，却不能解释一次多 Agent 任务为什么失�
 
 ## 总体架构
 
-```mermaid
-flowchart LR
-    Runtime["DeerFlow Agent Runtime"] --> Journal["RunJournal 埋点"]
-    Journal --> Store["Append-only RunEventStore"]
-    Store --> Redaction["递归脱敏"]
-    Redaction --> Timeline["Timeline 归一化"]
-    Timeline --> Metrics["Metrics 聚合"]
-    Timeline --> Attribution["确定性故障归因"]
-    Attribution --> Explainer["可选 LLM Explainer"]
-    Timeline --> API["只读 AgentOps API"]
-    Metrics --> API
-    Attribution --> API
-    API --> Remote["RemoteDiagnosticsSource"]
-    Fixtures["合成 Replay Fixtures"] --> Replay["ReplayDiagnosticsSource"]
-    Remote --> Dashboard["共享 AgentOps Dashboard"]
-    Replay --> Dashboard
-```
+![FlowLens AgentOps 总体架构](./docs/assets/flowlens-agentops-overall-architecture.png)
 
 诊断链路是只读旁路，不修改 Checkpoint、Prompt、RunRecord 状态或历史事件。详细边界见 [架构文档](./docs/architecture.md)。
 

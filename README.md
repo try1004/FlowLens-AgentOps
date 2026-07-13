@@ -38,23 +38,7 @@ A checkpoint can restore state, but it does not explain why a multi-agent run fa
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Runtime["DeerFlow Agent Runtime"] --> Journal["RunJournal instrumentation"]
-    Journal --> Store["Append-only RunEventStore"]
-    Store --> Redaction["Recursive redaction"]
-    Redaction --> Timeline["Timeline normalization"]
-    Timeline --> Metrics["Metrics aggregation"]
-    Timeline --> Attribution["Deterministic attribution"]
-    Attribution --> Explainer["Optional LLM explainer"]
-    Timeline --> API["Read-only AgentOps API"]
-    Metrics --> API
-    Attribution --> API
-    API --> Remote["RemoteDiagnosticsSource"]
-    Fixtures["Synthetic Replay fixtures"] --> Replay["ReplayDiagnosticsSource"]
-    Remote --> Dashboard["Shared AgentOps dashboard"]
-    Replay --> Dashboard
-```
+![FlowLens AgentOps overall architecture](./docs/assets/flowlens-agentops-overall-architecture.png)
 
 The diagnostics path is read-only: it does not mutate checkpoints, prompts, RunRecord state, or historical events. See [architecture.md](./docs/architecture.md) for ownership boundaries and degradation behavior.
 

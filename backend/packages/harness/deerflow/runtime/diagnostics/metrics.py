@@ -1,4 +1,4 @@
-"""Aggregate RunLens metrics from run records and normalized timelines."""
+"""Aggregate FlowLens metrics from run records and normalized timelines."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def _is_task_tool_start(item: dict[str, Any]) -> bool:
         return False
     metadata = _dict_or_empty(item.get("metadata"))
     tool_name = metadata.get("tool_name")
-    component = item.get("component") if tool_name is None else None
+    component = item.get("component")
     return tool_name == "task" or component == "task"
 
 

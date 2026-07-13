@@ -85,6 +85,13 @@ Async task delegation with concurrent execution:
 - **Execution**: Background thread pools with status tracking and SSE events
 - **Flow**: Agent calls `task()` tool → executor runs subagent in background → polls for completion → returns result
 
+### FlowLens AgentOps Diagnostics
+
+FlowLens adds backend-first observability for thread runs. It normalizes raw run events into a timeline, aggregates token/tool/subagent/error metrics, and attributes failures such as rollbacks, guardrail denials, subagent timeouts, tool errors, and model errors. The Gateway exposes this through:
+
+- `GET /api/threads/{thread_id}/runs/{run_id}/timeline`
+- `GET /api/threads/{thread_id}/runs/{run_id}/diagnostics`
+
 ### Memory System
 
 LLM-powered persistent context retention across conversations:

@@ -66,6 +66,14 @@ def test_metrics_counts_tools_subagents_errors_and_rollback():
             "metadata": {"tool_name": "task"},
         },
         {
+            "phase": "tool",
+            "event_type": "tool.start",
+            "status": "running",
+            "component": "task",
+            "timestamp": "2026-07-06T00:00:03.500000+00:00",
+            "metadata": {"tool_name": "delegate"},
+        },
+        {
             "phase": "subagent",
             "event_type": "subagent.error",
             "status": "error",
@@ -80,9 +88,9 @@ def test_metrics_counts_tools_subagents_errors_and_rollback():
         failure_category="CHECKPOINT_ROLLBACK",
     )
 
-    assert metrics["tool_call_count"] == 2
+    assert metrics["tool_call_count"] == 3
     assert metrics["tool_error_count"] == 1
-    assert metrics["subagent_count"] == 2
+    assert metrics["subagent_count"] == 3
     assert metrics["subagent_error_count"] == 1
     assert metrics["rollback_performed"] is True
     assert metrics["failure_category"] == "CHECKPOINT_ROLLBACK"

@@ -1,4 +1,4 @@
-"""Normalize runtime events into RunLens timeline items."""
+"""Normalize runtime events into FlowLens timeline items."""
 
 from __future__ import annotations
 

@@ -20,6 +20,7 @@ This directory contains detailed documentation for the DeerFlow backend.
 | [FILE_UPLOAD.md](FILE_UPLOAD.md) | File upload functionality |
 | [PATH_EXAMPLES.md](PATH_EXAMPLES.md) | Path types and usage examples |
 | [SANDBOX_MEMORY_PROFILING.md](SANDBOX_MEMORY_PROFILING.md) | Sandbox memory baseline and runtime comparison guide |
+| [FLOWLENS_AGENTOPS.md](FLOWLENS_AGENTOPS.md) | FlowLens AgentOps diagnostics: timeline, metrics, failure attribution, and API endpoints |
 | [summarization.md](summarization.md) | Context summarization feature |
 | [plan_mode_usage.md](plan_mode_usage.md) | Plan mode with TodoList |
 | [AUTO_TITLE_GENERATION.md](AUTO_TITLE_GENERATION.md) | Automatic title generation |

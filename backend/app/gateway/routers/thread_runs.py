@@ -24,6 +24,7 @@ from app.gateway.deps import get_checkpointer, get_current_user, get_feedback_re
 from app.gateway.pagination import trim_run_message_page
 from app.gateway.services import sse_consumer, start_run, wait_for_run_completion
 from deerflow.runtime import RunRecord, RunStatus, serialize_channel_values
+from deerflow.runtime.diagnostics import build_diagnostics_response, build_timeline_response
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/threads", tags=["runs"])
@@ -131,6 +132,15 @@ def _record_to_response(record: RunRecord) -> RunResponse:
     )
 
 
+async def _get_run_or_404(thread_id: str, run_id: str, request: Request) -> RunRecord:
+    run_mgr = get_run_manager(request)
+    user_id = await get_current_user(request)
+    record = await run_mgr.get(run_id, user_id=user_id)
+    if record is None or record.thread_id != thread_id:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return record
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -213,11 +223,7 @@ async def list_runs(thread_id: str, request: Request) -> list[RunResponse]:
 @require_permission("runs", "read", owner_check=True)
 async def get_run(thread_id: str, run_id: str, request: Request) -> RunResponse:
     """Get details of a specific run."""
-    run_mgr = get_run_manager(request)
-    user_id = await get_current_user(request)
-    record = await run_mgr.get(run_id, user_id=user_id)
-    if record is None or record.thread_id != thread_id:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    record = await _get_run_or_404(thread_id, run_id, request)
     return _record_to_response(record)
 
 
@@ -420,6 +426,38 @@ async def list_run_events(
     event_store = get_run_event_store(request)
     types = event_types.split(",") if event_types else None
     return await event_store.list_events(thread_id, run_id, event_types=types, limit=limit)
+
+
+@router.get("/{thread_id}/runs/{run_id}/timeline")
+@require_permission("runs", "read", owner_check=True)
+async def get_run_timeline(
+    thread_id: str,
+    run_id: str,
+    request: Request,
+    limit: int = Query(default=2000, le=5000, ge=1),
+) -> dict:
+    """Return the normalized FlowLens timeline for a run."""
+
+    record = await _get_run_or_404(thread_id, run_id, request)
+    event_store = get_run_event_store(request)
+    events = await event_store.list_events(thread_id, run_id, limit=limit)
+    return build_timeline_response(record, events)
+
+
+@router.get("/{thread_id}/runs/{run_id}/diagnostics")
+@require_permission("runs", "read", owner_check=True)
+async def get_run_diagnostics(
+    thread_id: str,
+    run_id: str,
+    request: Request,
+    limit: int = Query(default=2000, le=5000, ge=1),
+) -> dict:
+    """Return FlowLens timeline, metrics, and failure attribution for a run."""
+
+    record = await _get_run_or_404(thread_id, run_id, request)
+    event_store = get_run_event_store(request)
+    events = await event_store.list_events(thread_id, run_id, limit=limit)
+    return build_diagnostics_response(record, events)
 
 
 @router.get("/{thread_id}/token-usage", response_model=ThreadTokenUsageResponse)

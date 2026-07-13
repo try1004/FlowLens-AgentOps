@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from langchain_core.callbacks import AsyncCallbackManager
+from langchain_core.messages import ToolMessage
 
 from deerflow.runtime.diagnostics.emitter import find_diagnostic_recorder
 from deerflow.runtime.events.store.memory import MemoryRunEventStore
@@ -95,3 +97,59 @@ async def test_record_diagnostic_event_threadsafe_writes_on_owner_loop():
 
     assert [event["event_type"] for event in events] == ["memory.update.end"]
     assert events[0]["metadata"]["span_id"] == "memory-1"
+
+
+@pytest.mark.anyio
+async def test_tool_callbacks_emit_one_correlated_span_without_input_content():
+    store = MemoryRunEventStore()
+    journal = RunJournal("run-1", "thread-1", store, flush_threshold=20)
+    callback_id = uuid4()
+
+    journal.on_tool_start(
+        {"name": "bash"},
+        "private command",
+        run_id=callback_id,
+        parent_run_id=uuid4(),
+        inputs={"tool_call_id": "tc-1", "command": "private command"},
+    )
+    journal.on_tool_end(
+        ToolMessage(content="hi", name="bash", tool_call_id="tc-1"),
+        run_id=callback_id,
+    )
+    await journal.flush()
+
+    events = await store.list_events("thread-1", "run-1")
+    tool_events = [event for event in events if event["event_type"].startswith("tool.")]
+    assert [event["event_type"] for event in tool_events] == ["tool.start", "tool.end"]
+    assert tool_events[0]["metadata"]["span_id"] == "tc-1"
+    assert tool_events[1]["metadata"]["span_id"] == "tc-1"
+    assert "private command" not in str(tool_events)
+    assert any(event["event_type"] == "llm.tool.result" for event in events)
+
+
+@pytest.mark.anyio
+async def test_mcp_metadata_changes_tool_event_family_and_records_error_type():
+    store = MemoryRunEventStore()
+    journal = RunJournal("run-1", "thread-1", store, flush_threshold=20)
+    callback_id = uuid4()
+
+    journal.on_tool_start(
+        {"name": "github_search"},
+        "secret query",
+        run_id=callback_id,
+        metadata={
+            "mcp_server": "github",
+            "mcp_tool": "search",
+            "mcp_transport": "stdio",
+            "Authorization": "Bearer secret-token",
+        },
+    )
+    journal.on_tool_error(TimeoutError("late"), run_id=callback_id)
+    await journal.flush()
+
+    events = await store.list_events("thread-1", "run-1")
+    assert [event["event_type"] for event in events] == ["mcp.tool.start", "mcp.tool.error"]
+    assert events[0]["metadata"]["span_id"] == events[1]["metadata"]["span_id"]
+    assert events[1]["metadata"]["error_type"] == "TimeoutError"
+    assert "secret-token" not in str(events)
+    assert "secret query" not in str(events)

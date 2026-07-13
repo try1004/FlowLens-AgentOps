@@ -100,6 +100,9 @@ class RunJournal(BaseCallbackHandler):
         self._llm_call_index = 0
         self._seen_llm_starts: set[str] = set()  # langchain run_ids that fired on_chat_model_start
 
+        # Tool callback id -> start time, event prefix, component, span links, safe metadata
+        self._tool_spans: dict[str, tuple[float, str, str, str, str | None, dict[str, Any]]] = {}
+
     # -- Lifecycle callbacks --
 
     @staticmethod
@@ -330,9 +333,44 @@ class RunJournal(BaseCallbackHandler):
         self._put(event_type="llm.error", category="trace", content=str(error))
 
     def on_tool_start(self, serialized, input_str, *, run_id, parent_run_id=None, tags=None, metadata=None, inputs=None, **kwargs):
-        """Handle tool start event, cache tool call ID for later correlation"""
-        tool_call_id = str(run_id)
-        logger.debug("Tool start for node %s, tool_call_id=%s, tags=%s", run_id, tool_call_id, tags)
+        """Record a privacy-safe Tool span without persisting Tool inputs."""
+
+        callback_id = str(run_id)
+        tool_metadata = metadata if isinstance(metadata, dict) else {}
+        input_values = inputs if isinstance(inputs, dict) else {}
+        requested_span_id = input_values.get("tool_call_id")
+        span_id = requested_span_id if isinstance(requested_span_id, str) and requested_span_id else callback_id
+        parent_span_id = str(parent_run_id) if parent_run_id is not None else None
+        serialized_values = serialized if isinstance(serialized, dict) else {}
+        component = str(serialized_values.get("name") or tool_metadata.get("mcp_tool") or "tool")
+        is_mcp = bool(tool_metadata.get("mcp_server") or tool_metadata.get("mcp_tool"))
+        event_prefix = "mcp.tool" if is_mcp else "tool"
+        safe_metadata = {"tool_name": component}
+        for key in ("mcp_server", "mcp_tool", "mcp_transport"):
+            value = tool_metadata.get(key)
+            if isinstance(value, str) and value:
+                safe_metadata[key] = value
+        if isinstance(safe_metadata.get("mcp_server"), str):
+            safe_metadata["server_name"] = safe_metadata["mcp_server"]
+        if isinstance(safe_metadata.get("mcp_tool"), str):
+            safe_metadata["tool_name"] = safe_metadata["mcp_tool"]
+        self._tool_spans[callback_id] = (
+            time.monotonic(),
+            event_prefix,
+            component,
+            span_id,
+            parent_span_id,
+            safe_metadata,
+        )
+        self.record_diagnostic_event(
+            f"{event_prefix}.start",
+            component=component,
+            status="running",
+            span_id=span_id,
+            parent_span_id=parent_span_id,
+            metadata=safe_metadata,
+        )
+        logger.debug("Tool start for node %s, span_id=%s, tags=%s", run_id, span_id, tags)
 
     def on_tool_end(self, output, *, run_id, parent_run_id=None, **kwargs):
         """Handle tool end event, append message and clear node data"""
@@ -353,7 +391,36 @@ class RunJournal(BaseCallbackHandler):
             else:
                 logger.warning(f"on_tool_end {run_id}: output is not ToolMessage: {type(output)}")
         finally:
+            state = self._tool_spans.pop(str(run_id), None)
+            if state is not None:
+                started_at, event_prefix, component, span_id, parent_span_id, safe_metadata = state
+                self.record_diagnostic_event(
+                    f"{event_prefix}.end",
+                    component=component,
+                    status="success",
+                    span_id=span_id,
+                    parent_span_id=parent_span_id,
+                    duration_ms=int((time.monotonic() - started_at) * 1000),
+                    metadata=safe_metadata,
+                )
             logger.debug("Tool end for node %s", run_id)
+
+    def on_tool_error(self, error: BaseException, *, run_id, parent_run_id=None, **kwargs):
+        """Close a Tool span with safe error metadata."""
+
+        state = self._tool_spans.pop(str(run_id), None)
+        if state is None:
+            return
+        started_at, event_prefix, component, span_id, parent_span_id, safe_metadata = state
+        self.record_diagnostic_event(
+            f"{event_prefix}.error",
+            component=component,
+            status="error",
+            span_id=span_id,
+            parent_span_id=parent_span_id,
+            duration_ms=int((time.monotonic() - started_at) * 1000),
+            metadata={**safe_metadata, "error_type": type(error).__name__},
+        )
 
     # -- Internal methods --
 

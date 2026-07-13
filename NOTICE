@@ -1,0 +1,22 @@
+FlowLens AgentOps
+Copyright (c) 2026 FlowLens AgentOps contributors
+
+This repository is a secondary development based on ByteDance DeerFlow 2.0:
+https://github.com/bytedance/deer-flow
+
+DeerFlow is distributed under the MIT License. This repository preserves the
+upstream LICENSE, copyright notices, and Git history.
+
+The DeerFlow project provides the Agent runtime, Lead Agent and subagent
+execution, tools, middleware, sandbox, MCP client, memory system, checkpoints,
+RunManager, RunEventStore, Gateway, authentication, and application foundation.
+
+FlowLens additions include privacy-safe runtime instrumentation, normalized
+Timelines, Metrics, deterministic failure attribution, diagnostic APIs and
+export, an optional constrained explanation layer, the AgentOps dashboard,
+synthetic Replay scenarios, static demo delivery, verification scripts, and
+the FlowLens-specific documentation and CI workflows.
+
+Nothing in this notice changes the terms of the MIT License or claims authorship
+of upstream DeerFlow modules.
+

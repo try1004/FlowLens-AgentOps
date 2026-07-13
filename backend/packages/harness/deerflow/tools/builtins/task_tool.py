@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 import uuid
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any, cast
@@ -11,6 +12,8 @@ from langchain_core.callbacks import BaseCallbackManager
 from langgraph.config import get_stream_writer
 
 from deerflow.config import get_app_config
+from deerflow.runtime.diagnostics.emitter import find_diagnostic_recorder
+from deerflow.runtime.diagnostics.redaction import redact_value
 from deerflow.sandbox.security import LOCAL_BASH_SUBAGENT_DISABLED_MESSAGE, is_host_bash_allowed
 from deerflow.subagents import SubagentExecutor, get_available_subagent_names, get_subagent_config
 from deerflow.subagents.config import resolve_subagent_model_name
@@ -140,6 +143,13 @@ def _summarize_usage(records: list[dict] | None) -> dict | None:
         "output_tokens": sum(r.get("output_tokens", 0) or 0 for r in records),
         "total_tokens": sum(r.get("total_tokens", 0) or 0 for r in records),
     }
+
+
+def _safe_subagent_error(error: Any) -> str | None:
+    if error is None:
+        return None
+    summary = redact_value(str(error), max_string_length=200)
+    return summary if isinstance(summary, str) and summary else None
 
 
 def _report_subagent_usage(runtime: Any, result: Any) -> None:
@@ -313,7 +323,51 @@ async def task_tool(
 
     # Start background execution (always async to prevent blocking)
     # Use tool_call_id as task_id for better traceability
-    task_id = executor.execute_async(prompt, task_id=tool_call_id)
+    recorder = find_diagnostic_recorder(runtime)
+    subagent_span_id = f"subagent:{tool_call_id}"
+    diagnostic_started_at = time.monotonic()
+    diagnostic_terminal_recorded = False
+
+    def record_diagnostic(event_type: str, status: str, *, error: Any = None, task_id: str = tool_call_id) -> None:
+        nonlocal diagnostic_terminal_recorded
+        if recorder is None:
+            return
+        is_terminal = event_type != "subagent.start"
+        if is_terminal and diagnostic_terminal_recorded:
+            return
+        metadata: dict[str, Any] = {
+            "task_id": task_id,
+            "subagent": subagent_type,
+            "description": redact_value(description, max_string_length=120),
+            "timeout_seconds": config.timeout_seconds,
+        }
+        error_summary = _safe_subagent_error(error)
+        if error is not None:
+            metadata["error_type"] = type(error).__name__
+        if error_summary is not None:
+            metadata["error_summary"] = error_summary
+        try:
+            recorder.record_diagnostic_event(
+                event_type,
+                component=subagent_type,
+                status=status,
+                span_id=subagent_span_id,
+                parent_span_id=tool_call_id,
+                duration_ms=int((time.monotonic() - diagnostic_started_at) * 1000) if is_terminal else None,
+                metadata=metadata,
+            )
+        except Exception:
+            logger.warning("Failed to record Subagent diagnostic event %s", event_type, exc_info=True)
+        finally:
+            if is_terminal:
+                diagnostic_terminal_recorded = True
+
+    record_diagnostic("subagent.start", "running")
+    try:
+        task_id = executor.execute_async(prompt, task_id=tool_call_id)
+    except Exception as exc:
+        record_diagnostic("subagent.error", "error", error=exc)
+        raise
 
     # Poll for task completion in backend (removes need for LLM to poll)
     poll_count = 0
@@ -336,6 +390,7 @@ async def task_tool(
                 logger.error(f"[trace={trace_id}] Task {task_id} not found in background tasks")
                 writer({"type": "task_failed", "task_id": task_id, "error": "Task disappeared from background tasks"})
                 cleanup_background_task(task_id)
+                record_diagnostic("subagent.error", "error", error=RuntimeError("Task disappeared"), task_id=task_id)
                 return f"Error: Task {task_id} disappeared from background tasks"
 
             # Log status changes for debugging
@@ -370,6 +425,7 @@ async def task_tool(
                 writer({"type": "task_completed", "task_id": task_id, "result": result.result, "usage": usage})
                 logger.info(f"[trace={trace_id}] Task {task_id} completed after {poll_count} polls")
                 cleanup_background_task(task_id)
+                record_diagnostic("subagent.end", "success", task_id=task_id)
                 return f"Task Succeeded. Result: {result.result}"
             elif result.status == SubagentStatus.FAILED:
                 _cache_subagent_usage(tool_call_id, usage, enabled=cache_token_usage)
@@ -377,6 +433,7 @@ async def task_tool(
                 writer({"type": "task_failed", "task_id": task_id, "error": result.error, "usage": usage})
                 logger.error(f"[trace={trace_id}] Task {task_id} failed: {result.error}")
                 cleanup_background_task(task_id)
+                record_diagnostic("subagent.error", "error", error=result.error, task_id=task_id)
                 return f"Task failed. Error: {result.error}"
             elif result.status == SubagentStatus.CANCELLED:
                 _cache_subagent_usage(tool_call_id, usage, enabled=cache_token_usage)
@@ -384,6 +441,7 @@ async def task_tool(
                 writer({"type": "task_cancelled", "task_id": task_id, "error": result.error, "usage": usage})
                 logger.info(f"[trace={trace_id}] Task {task_id} cancelled: {result.error}")
                 cleanup_background_task(task_id)
+                record_diagnostic("subagent.cancelled", "cancelled", error=result.error, task_id=task_id)
                 return "Task cancelled by user."
             elif result.status == SubagentStatus.TIMED_OUT:
                 _cache_subagent_usage(tool_call_id, usage, enabled=cache_token_usage)
@@ -391,6 +449,7 @@ async def task_tool(
                 writer({"type": "task_timed_out", "task_id": task_id, "error": result.error, "usage": usage})
                 logger.warning(f"[trace={trace_id}] Task {task_id} timed out: {result.error}")
                 cleanup_background_task(task_id)
+                record_diagnostic("subagent.timeout", "error", error=result.error, task_id=task_id)
                 return f"Task timed out. Error: {result.error}"
 
             # Still running, wait before next poll
@@ -412,6 +471,7 @@ async def task_tool(
                 # _background_tasks once the background thread reaches a terminal state.
                 request_cancel_background_task(task_id)
                 _schedule_deferred_subagent_cleanup(task_id, trace_id, max_poll_count)
+                record_diagnostic("subagent.timeout", "error", error=TimeoutError("Polling timed out"), task_id=task_id)
                 return f"Task polling timed out after {timeout_minutes} minutes. This may indicate the background task is stuck. Status: {result.status.value}"
     except asyncio.CancelledError:
         # Signal the background subagent thread to stop cooperatively.
@@ -435,7 +495,9 @@ async def task_tool(
         else:
             _schedule_deferred_subagent_cleanup(task_id, trace_id, max_poll_count)
         _subagent_usage_cache.pop(tool_call_id, None)
+        record_diagnostic("subagent.cancelled", "cancelled", task_id=task_id)
         raise
-    except Exception:
+    except Exception as exc:
         _subagent_usage_cache.pop(tool_call_id, None)
+        record_diagnostic("subagent.error", "error", error=exc, task_id=task_id)
         raise

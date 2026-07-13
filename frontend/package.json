@@ -10,6 +10,7 @@
     "agentops:demo:build": "vite build --config vite.agentops-demo.config.ts",
     "agentops:demo:dev": "vite --config vite.agentops-demo.config.ts",
     "agentops:demo:preview": "vite preview --config vite.agentops-demo.config.ts",
+    "agentops:screenshots": "node scripts/capture-agentops-screenshots.mjs",
     "dev": "next dev --turbo",
     "format": "prettier --check .",
     "format:write": "prettier --write .",

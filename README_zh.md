@@ -8,6 +8,8 @@
 
 [English](./README.md) | 中文
 
+![FlowLens AgentOps Dashboard](./docs/assets/flowlens-agentops-dashboard.png)
+
 [Pages 演示](https://try1004.github.io/FlowLens-AgentOps/) | [快速开始](#快速开始) | [架构文档](./docs/architecture.md)
 
 > 本项目基于 MIT License 的 [DeerFlow 2.0](https://github.com/bytedance/deer-flow) 二次开发。DeerFlow 提供 Agent Runtime、Tools、Subagents、Memory、MCP、Sandbox 和应用基础；FlowLens 新增本文所述的诊断与 AgentOps 产品层。
@@ -31,6 +33,8 @@ Checkpoint 能恢复状态，却不能解释一次多 Agent 任务为什么失�
 - **Replay 模式**：覆盖 Success、Tool Error、Subagent Timeout、Guardrail Denied、Checkpoint Rollback、MCP Auth Error、Memory Error。
 - **Connected 模式**：通过带权限和 Owner 校验的 API 读取真实 Gateway 与 RunEventStore。
 - **工程交付**：Next.js 路由、Vite 静态构建、Docker/Nginx Demo、CI 与 GitHub Pages。
+
+<img src="./docs/assets/flowlens-agentops-mobile.png" width="280" alt="FlowLens AgentOps 移动端 Root Cause 视图" />
 
 ## 总体架构
 

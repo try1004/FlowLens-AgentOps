@@ -8,6 +8,8 @@ Evidence-driven observability and deterministic failure attribution for multi-ag
 
 English | [中文](./README_zh.md)
 
+![FlowLens AgentOps dashboard](./docs/assets/flowlens-agentops-dashboard.png)
+
 [Pages Demo](https://try1004.github.io/FlowLens-AgentOps/) | [Quick Start](#quick-start) | [Architecture](./docs/architecture.md)
 
 > Built on [DeerFlow 2.0](https://github.com/bytedance/deer-flow) under the MIT License. DeerFlow provides the Agent runtime, tools, subagents, memory, MCP, sandbox, and application foundation. FlowLens adds the diagnostics and AgentOps product layer described below.
@@ -31,6 +33,8 @@ A checkpoint can restore state, but it does not explain why a multi-agent run fa
 - **Replay mode**: success, tool error, subagent timeout, guardrail denial, checkpoint rollback, MCP auth error, and memory error.
 - **Connected mode**: reads the real DeerFlow Gateway and RunEventStore through owner-checked APIs.
 - **Portable delivery**: Next.js route, Vite static build, Docker/Nginx demo, CI, and GitHub Pages workflow.
+
+<img src="./docs/assets/flowlens-agentops-mobile.png" width="280" alt="FlowLens AgentOps mobile Root Cause view" />
 
 ## Architecture
 

@@ -89,8 +89,13 @@ Async task delegation with concurrent execution:
 
 FlowLens adds backend-first observability for thread runs. It normalizes raw run events into a timeline, aggregates token/tool/subagent/error metrics, and attributes failures such as rollbacks, guardrail denials, subagent timeouts, tool errors, and model errors. The Gateway exposes this through:
 
+- `GET /api/agentops/runs`
 - `GET /api/threads/{thread_id}/runs/{run_id}/timeline`
 - `GET /api/threads/{thread_id}/runs/{run_id}/diagnostics`
+- `GET /api/threads/{thread_id}/runs/{run_id}/diagnostics/export`
+- `POST /api/threads/{thread_id}/runs/{run_id}/explanation`
+
+Timeline and diagnostics responses are redacted, cursor-aware, and explicit about partial or degraded event data. Failure attribution is deterministic; the optional LLM endpoint explains the existing result without replacing its primary cause. See [docs/FLOWLENS_AGENTOPS.md](docs/FLOWLENS_AGENTOPS.md) for verified request and response contracts.
 
 ### Memory System
 

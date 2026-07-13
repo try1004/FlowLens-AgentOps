@@ -14,7 +14,8 @@ DeerFlow is a LangGraph-based AI super agent system with a full-stack architectu
 
 **Runtime**:
 - `make dev`, Docker dev, and production all run the agent runtime in Gateway via `RunManager` + `run_agent()` + `StreamBridge` (`packages/harness/deerflow/runtime/`). Nginx exposes that runtime at `/api/langgraph/*` and rewrites it to Gateway's native `/api/*` routers.
-- FlowLens AgentOps diagnostics live under `packages/harness/deerflow/runtime/diagnostics/` and are exposed from `app/gateway/routers/thread_runs.py` as `/timeline` and `/diagnostics` run endpoints.
+- FlowLens AgentOps diagnostics live under `packages/harness/deerflow/runtime/diagnostics/`. The authenticated run index is exposed by `app/gateway/routers/agentops.py`; per-run timeline, diagnostics, redacted export, and optional explanation endpoints are exposed by `app/gateway/routers/thread_runs.py`.
+- Keep deterministic failure attribution authoritative. The optional LLM explainer receives only redacted metrics and attribution evidence, has no tools, and must preserve `primary_cause` on success, timeout, or model failure.
 
 **Project Structure**:
 ```

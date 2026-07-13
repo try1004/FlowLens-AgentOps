@@ -1,3 +1,4 @@
+from deerflow.runtime.diagnostics import models
 from deerflow.runtime.diagnostics.timeline import build_timeline
 
 
@@ -11,6 +12,48 @@ def _event(seq, event_type, category, content="", metadata=None, created_at=None
         "content": content,
         "metadata": metadata or {},
         "created_at": created_at or f"2026-07-06T00:00:{seq:02d}+00:00",
+    }
+
+
+def test_timeline_item_exposes_span_links_and_malformed_flag():
+    item = models.TimelineItem(
+        seq=7,
+        timestamp="2026-07-13T00:00:00Z",
+        phase="mcp",
+        event_type="mcp.tool.error",
+        component="github.search_code",
+        status="error",
+        summary="timeout",
+        duration_ms=5000,
+        span_id="mcp-7",
+        parent_span_id="tool-4",
+        malformed=False,
+        metadata={},
+    ).as_dict()
+
+    assert item["span_id"] == "mcp-7"
+    assert item["parent_span_id"] == "tool-4"
+    assert item["malformed"] is False
+
+
+def test_timeline_page_serializes_completeness_and_warnings():
+    assert hasattr(models, "DiagnosticWarning")
+    assert hasattr(models, "TimelinePage")
+    warning = models.DiagnosticWarning(code="malformed_metadata", message="Metadata was not an object.", seq=7)
+    page = models.TimelinePage(
+        items=(),
+        has_more=True,
+        next_after_seq=7,
+        data_completeness="partial",
+        warnings=(warning,),
+    ).as_dict()
+
+    assert page == {
+        "items": [],
+        "has_more": True,
+        "next_after_seq": 7,
+        "data_completeness": "partial",
+        "warnings": [{"code": "malformed_metadata", "message": "Metadata was not an object.", "seq": 7}],
     }
 
 

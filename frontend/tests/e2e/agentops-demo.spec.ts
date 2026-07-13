@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+const viewports = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "tablet", width: 1024, height: 768 },
+  { name: "mobile", width: 390, height: 844 },
+] as const;
+
 test("static demo switches diagnostic scenarios", async ({ page }) => {
   await page.goto("/");
 
@@ -10,3 +16,40 @@ test("static demo switches diagnostic scenarios", async ({ page }) => {
     page.getByRole("button", { name: "Event 4: mcp.oauth.error" }),
   ).toBeVisible();
 });
+
+for (const viewport of viewports) {
+  test(`${viewport.name} layout keeps diagnostics usable`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await page.getByRole("button", { name: /tool error, error/i }).click();
+
+    await expect(page.getByText("TOOL_ERROR")).toBeVisible();
+    await expect(page.getByLabel("Run Explorer")).toBeVisible();
+    await expect(page.getByText("Duration", { exact: true })).toBeVisible();
+
+    const timelineHeading = page.getByRole("heading", {
+      name: "Execution Timeline",
+    });
+    await timelineHeading.scrollIntoViewIfNeeded();
+    await expect(timelineHeading).toBeVisible();
+
+    const rootCause = page.getByLabel("Root Cause");
+    await rootCause.scrollIntoViewIfNeeded();
+    await expect(rootCause).toBeVisible();
+
+    const evidence = page.getByRole("button", { name: "Evidence event 4" });
+    await evidence.scrollIntoViewIfNeeded();
+    await evidence.click();
+    await expect(page.getByRole("dialog", { name: "Event 4 details" })).toBeVisible();
+    await page.getByRole("button", { name: "Close event details" }).click();
+
+    const hasHorizontalOverflow = await page.locator("body").evaluate(
+      (body) => body.scrollWidth > body.clientWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+
+    await page.screenshot({
+      path: testInfo.outputPath(`agentops-${viewport.name}.png`),
+    });
+  });
+}

@@ -53,7 +53,10 @@ export function RunExplorer({
   });
 
   return (
-    <aside className="bg-background flex min-h-0 flex-col border-r" aria-label="Run Explorer">
+    <aside
+      className="bg-background flex min-h-96 flex-col border-r min-[1100px]:min-h-0"
+      aria-label="Run Explorer"
+    >
       <div className="border-b px-4 py-4">
         <div className="mb-3 flex items-center gap-2">
           <Activity className="size-4 text-cyan-700 dark:text-cyan-300" aria-hidden />

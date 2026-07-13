@@ -19,6 +19,7 @@
     "start": "next start",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "pretest:e2e:agentops-demo": "pnpm agentops:demo:build",
     "test:e2e:agentops-demo": "playwright test --config playwright.agentops-demo.config.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -9,6 +9,25 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/unit/**/*.test.ts"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          environment: "node",
+          include: ["tests/unit/**/*.test.ts"],
+          name: "unit",
+          setupFiles: ["./tests/unit/setup.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          environment: "jsdom",
+          include: ["tests/unit/components/**/*.test.tsx"],
+          name: "components",
+          setupFiles: ["./tests/unit/setup.ts"],
+        },
+      },
+    ],
   },
 });

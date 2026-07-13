@@ -1,0 +1,6 @@
+{
+  "event_count": 2000,
+  "iterations": 20,
+  "median_ms": 24.7578,
+  "p95_ms": 36.5606
+}

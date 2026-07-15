@@ -40,7 +40,7 @@ make flowlens-stop
 
 Set `FLOWLENS_DEMO_PORT` to override port 4173.
 
-## Connected Mode
+## Remote (Connected) Mode
 
 Connected mode requires a configured DeerFlow installation:
 
@@ -50,8 +50,12 @@ make up
 ```
 
 Open `http://localhost:2026/agentops`. The default route selects the Remote data
-source. For a local deterministic route inside the Next application, use
-`/agentops?mode=replay&scenario=tool-error`.
+source and displays a **Remote** status badge. For a local deterministic route
+inside the Next application, use `/agentops?mode=replay&scenario=tool-error`.
+
+Keep `run_events.backend: db` with the SQLite database configuration from
+`config.example.yaml` so Timeline events remain available after a Gateway
+restart. The `memory` backend is intended only for disposable development runs.
 
 Connected verification should demonstrate:
 

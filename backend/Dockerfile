@@ -17,10 +17,11 @@ ARG UV_INDEX_URL
 # Usage: docker build --build-arg UV_EXTRAS=postgres ...
 ARG UV_EXTRAS
 
-# Optionally override apt mirror for restricted networks (e.g. APT_MIRROR=mirrors.aliyun.com)
+# Optionally override apt mirror for restricted networks (e.g. APT_MIRROR=mirrors.aliyun.com).
+# Use HTTPS so Docker Desktop proxy configurations do not fall back to a blocked port 80 path.
 RUN if [ -n "${APT_MIRROR}" ]; then \
-      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; \
-      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list 2>/dev/null || true; \
+      sed -i -e "s|http://deb.debian.org|https://${APT_MIRROR}|g" -e "s|https://deb.debian.org|https://${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; \
+      sed -i -e "s|http://deb.debian.org|https://${APT_MIRROR}|g" -e "s|https://deb.debian.org|https://${APT_MIRROR}|g" /etc/apt/sources.list 2>/dev/null || true; \
     fi
 
 # Install build tools + Node.js (build-essential needed for native Python extensions)

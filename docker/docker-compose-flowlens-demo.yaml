@@ -3,7 +3,8 @@ services:
     build:
       context: ..
       dockerfile: frontend/Dockerfile.agentops-demo
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     ports:
       - "${FLOWLENS_DEMO_PORT:-4173}:80"
     restart: unless-stopped
-

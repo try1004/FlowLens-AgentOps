@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   FileSearch,
   ListFilter,
   Radio,
@@ -25,6 +26,7 @@ import { RunExplorer, type RunStatusFilter } from "./run-explorer";
 import { RunOverview } from "./run-overview";
 import { ErrorState, LoadingState } from "./states";
 import { Timeline } from "./timeline";
+import { TraceWaterfall } from "./trace-waterfall";
 
 export function AgentOpsWorkspace({
   initialRunId,
@@ -38,9 +40,9 @@ export function AgentOpsWorkspace({
   const [phaseFilter, setPhaseFilter] = useState<PhaseFilterValue>("all");
   const [selected, setSelected] = useState<RunSummary | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<TimelineItem | null>(null);
-  const [compactView, setCompactView] = useState<"timeline" | "cause">(
-    "timeline",
-  );
+  const [compactView, setCompactView] = useState<
+    "timeline" | "trace" | "cause"
+  >("timeline");
   const [runsOpen, setRunsOpen] = useState(false);
   const status = statusFilter === "all" ? undefined : statusFilter;
   const runsQuery = useAgentOpsRuns({ status, limit: 50 });
@@ -110,7 +112,7 @@ export function AgentOpsWorkspace({
         <div
           role="tablist"
           aria-label="Diagnostic view"
-          className="bg-muted grid min-w-0 flex-1 grid-cols-2 rounded-md p-0.5"
+          className="bg-muted grid min-w-0 flex-1 grid-cols-3 rounded-md p-0.5"
         >
           <button
             type="button"
@@ -121,6 +123,16 @@ export function AgentOpsWorkspace({
           >
             <Rows3 className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">Timeline</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={compactView === "trace"}
+            onClick={() => setCompactView("trace")}
+            className="aria-selected:bg-background flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium aria-selected:shadow-sm"
+          >
+            <Activity className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">Trace</span>
           </button>
           <button
             type="button"
@@ -168,7 +180,7 @@ export function AgentOpsWorkspace({
         </div>
 
         <section
-          className={`${compactView === "timeline" ? "flex" : "hidden"} bg-background min-h-0 min-w-0 flex-col border-r min-[1100px]:flex`}
+          className={`${compactView === "cause" ? "hidden" : "flex"} bg-background min-h-0 min-w-0 flex-col border-r min-[1100px]:flex`}
           aria-label="Run diagnostics"
         >
           <RunOverview run={selected} mode={mode} />
@@ -187,7 +199,20 @@ export function AgentOpsWorkspace({
                 metrics={diagnosticsQuery.data.metrics}
                 timeline={diagnosticsQuery.data.timeline}
               />
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div
+                className={`${compactView === "trace" ? "block" : "hidden"} shrink-0 border-b min-[1100px]:block`}
+              >
+                <div className="overflow-x-auto">
+                  <TraceWaterfall
+                    items={timelineQuery.data.items}
+                    selectedSeq={selectedEvent?.seq}
+                    onSelect={setSelectedEvent}
+                  />
+                </div>
+              </div>
+              <div
+                className={`${compactView === "timeline" ? "flex" : "hidden"} min-h-0 flex-1 flex-col min-[1100px]:flex`}
+              >
                 <div className="flex items-center border-b px-4 py-3">
                   <h3 className="text-sm font-semibold">Execution Timeline</h3>
                   <span className="text-muted-foreground ml-auto text-xs tabular-nums">

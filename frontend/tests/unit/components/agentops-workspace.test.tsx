@@ -51,13 +51,41 @@ describe("AgentOpsWorkspace", () => {
     const user = userEvent.setup();
     renderWorkspace("mcp-auth-error");
 
-    expect(await screen.findByText("mcp.oauth.error")).toBeVisible();
-    expect(screen.getByText("run.start")).toBeVisible();
+    expect(
+      await screen.findByRole("button", {
+        name: "Event 4: mcp.oauth.error",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Event 1: run.start" }),
+    ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "MCP" }));
 
-    expect(screen.getByText("mcp.oauth.error")).toBeVisible();
-    expect(screen.queryByText("run.start")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Event 4: mcp.oauth.error" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Event 1: run.start" }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("trace waterfall opens the matching redacted event", async () => {
+    const user = userEvent.setup();
+    renderWorkspace("tool-error");
+
+    expect(
+      await screen.findByRole("region", { name: "Execution trace" }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Trace event 4: tool.error" }),
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: /event 4 details/i }),
+    ).toBeVisible();
+    expect(screen.getByText("ToolException")).toBeVisible();
   });
 
   test("root cause evidence opens the matching redacted event", async () => {

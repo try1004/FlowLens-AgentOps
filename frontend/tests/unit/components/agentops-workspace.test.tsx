@@ -23,6 +23,19 @@ function renderWorkspace(initialScenarioId = "success") {
 }
 
 describe("AgentOpsWorkspace", () => {
+  test("shows selected run identity and diagnostics source", async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+
+    await user.click(
+      await screen.findByRole("button", { name: /tool error/i }),
+    );
+
+    expect(screen.getByRole("region", { name: "Run context" })).toBeVisible();
+    expect(screen.getByText(/Thread:/)).toBeVisible();
+    expect(screen.getByText("Replay data source")).toBeVisible();
+  });
+
   test("selecting a run loads its diagnostics", async () => {
     const user = userEvent.setup();
     renderWorkspace();

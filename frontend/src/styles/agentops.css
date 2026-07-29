@@ -1,0 +1,150 @@
+.agentops-shell {
+  --agentops-canvas: #f5f5f7;
+  --agentops-surface: #ffffff;
+  --agentops-surface-muted: #fafafc;
+  --agentops-ink: #1d1d1f;
+  --agentops-muted: #6e6e73;
+  --agentops-faint: #8e8e93;
+  --agentops-border: rgba(29, 29, 31, 0.12);
+  --agentops-border-strong: rgba(29, 29, 31, 0.18);
+  --agentops-accent: #087f8c;
+  --agentops-accent-ink: #006d78;
+  --agentops-accent-soft: #e8f6f7;
+  --agentops-success: #287a5a;
+  --agentops-success-soft: #edf8f2;
+  --agentops-warning: #a56517;
+  --agentops-warning-soft: #fff7e8;
+  --agentops-danger: #b23a3a;
+  --agentops-danger-soft: #fff2f1;
+  --agentops-radius: 12px;
+  --agentops-radius-sm: 8px;
+  --agentops-shadow: 0 14px 34px rgba(28, 28, 30, 0.08);
+  --agentops-shadow-hover: 0 18px 42px rgba(28, 28, 30, 0.12);
+  --agentops-motion: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --agentops-font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  background: var(--agentops-canvas);
+  color: var(--agentops-ink);
+  font-family: var(--agentops-font);
+}
+
+.dark .agentops-shell {
+  --agentops-canvas: #1c1c1e;
+  --agentops-surface: #242426;
+  --agentops-surface-muted: #2c2c2e;
+  --agentops-ink: #f5f5f7;
+  --agentops-muted: #a1a1a6;
+  --agentops-faint: #86868b;
+  --agentops-border: rgba(255, 255, 255, 0.1);
+  --agentops-border-strong: rgba(255, 255, 255, 0.18);
+  --agentops-accent: #5ac8d6;
+  --agentops-accent-ink: #8be0ea;
+  --agentops-accent-soft: rgba(90, 200, 214, 0.13);
+  --agentops-success: #65c59b;
+  --agentops-success-soft: rgba(101, 197, 155, 0.13);
+  --agentops-warning: #f0b55e;
+  --agentops-warning-soft: rgba(240, 181, 94, 0.13);
+  --agentops-danger: #f08080;
+  --agentops-danger-soft: rgba(240, 128, 128, 0.13);
+  --agentops-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+  --agentops-shadow-hover: 0 18px 42px rgba(0, 0, 0, 0.32);
+}
+
+.agentops-canvas {
+  background: var(--agentops-canvas);
+}
+
+.agentops-panel {
+  background: var(--agentops-surface);
+  border: 1px solid var(--agentops-border);
+  border-radius: var(--agentops-radius);
+}
+
+.agentops-panel-flat {
+  background: var(--agentops-surface);
+  border: 1px solid var(--agentops-border);
+}
+
+.agentops-eyebrow {
+  color: var(--agentops-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.agentops-control {
+  border: 1px solid var(--agentops-border);
+  border-radius: var(--agentops-radius-sm);
+  background: var(--agentops-surface);
+  color: var(--agentops-ink);
+  transition:
+    background-color var(--agentops-motion),
+    border-color var(--agentops-motion),
+    box-shadow var(--agentops-motion),
+    transform var(--agentops-motion);
+}
+
+.agentops-control:hover:not(:disabled) {
+  border-color: var(--agentops-border-strong);
+  background: var(--agentops-surface-muted);
+}
+
+.agentops-control:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.agentops-control:focus-visible,
+.agentops-focus-ring:focus-visible {
+  outline: 2px solid var(--agentops-accent);
+  outline-offset: 2px;
+}
+
+.agentops-status-success {
+  background: var(--agentops-success-soft);
+  color: var(--agentops-success);
+}
+
+.agentops-status-warning {
+  background: var(--agentops-warning-soft);
+  color: var(--agentops-warning);
+}
+
+.agentops-status-danger {
+  background: var(--agentops-danger-soft);
+  color: var(--agentops-danger);
+}
+
+.agentops-status-neutral {
+  background: var(--agentops-surface-muted);
+  color: var(--agentops-muted);
+}
+
+.agentops-run-overview {
+  border-bottom: 1px solid var(--agentops-border);
+  background: var(--agentops-surface);
+}
+
+.agentops-mode-indicator {
+  color: var(--agentops-muted);
+}
+
+.agentops-mode-indicator[data-mode="remote"] {
+  color: var(--agentops-success);
+}
+
+.agentops-mode-indicator[data-mode="replay"] {
+  color: var(--agentops-warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentops-shell *,
+  .agentops-shell *::before,
+  .agentops-shell *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+  }
+}

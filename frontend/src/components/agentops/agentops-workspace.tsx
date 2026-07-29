@@ -22,6 +22,7 @@ import { EventDetailSheet } from "./event-detail-sheet";
 import { MetricsStrip } from "./metrics-strip";
 import { PhaseFilter, type PhaseFilterValue } from "./phase-filter";
 import { RunExplorer, type RunStatusFilter } from "./run-explorer";
+import { RunOverview } from "./run-overview";
 import { ErrorState, LoadingState } from "./states";
 import { Timeline } from "./timeline";
 
@@ -170,14 +171,7 @@ export function AgentOpsWorkspace({
           className={`${compactView === "timeline" ? "flex" : "hidden"} bg-background min-h-0 min-w-0 flex-col border-r min-[1100px]:flex`}
           aria-label="Run diagnostics"
         >
-          <div className="border-b px-5 py-4">
-            <p className="text-muted-foreground text-xs font-medium uppercase">
-              Selected run
-            </p>
-            <h2 className="mt-1 truncate font-mono text-sm">
-              {selected?.run_id ?? "No run selected"}
-            </h2>
-          </div>
+          <RunOverview run={selected} mode={mode} />
           {diagnosticsQuery.isLoading || timelineQuery.isLoading ? (
             <LoadingState label="Loading diagnostics" />
           ) : null}

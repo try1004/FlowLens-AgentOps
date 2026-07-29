@@ -19,6 +19,7 @@ from app.gateway.routers import (
     channels,
     feedback,
     mcp,
+    mcp_tokens,
     memory,
     models,
     runs,
@@ -178,6 +179,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.exception(error_msg)
         raise RuntimeError(error_msg) from e
     config = get_gateway_config()
+    from app.gateway.auth.platform_tokens import (
+        ensure_platform_tokens_configured_if_enabled,
+    )
+
+    ensure_platform_tokens_configured_if_enabled()
     logger.info(f"Starting API Gateway on {config.host}:{config.port}")
 
     # Pre-warm tiktoken encoding cache so the first memory-injection request
@@ -385,6 +391,7 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
 
     # Auth API is mounted at /api/v1/auth
     app.include_router(auth.router)
+    app.include_router(mcp_tokens.router)
 
     # Feedback API is mounted at /api/threads/{thread_id}/runs/{run_id}/feedback
     app.include_router(feedback.router)

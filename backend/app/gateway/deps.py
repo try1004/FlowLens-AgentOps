@@ -378,11 +378,14 @@ async def get_optional_user_from_request(request: Request):
 
 
 async def get_current_user(request: Request) -> str | None:
-    """Extract user_id from request cookie, or None if not authenticated.
+    """Return the middleware-validated user id, with cookie fallback.
 
     Thin adapter that returns the string id for callers that only need
     identification (e.g., ``feedback.py``). Full-user callers should use
     ``get_current_user_from_request`` or ``get_optional_user_from_request``.
     """
+    state_user = getattr(request.state, "user", None)
+    if state_user is not None:
+        return str(state_user.id)
     user = await get_optional_user_from_request(request)
     return str(user.id) if user else None

@@ -17,7 +17,12 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp
 
 from app.gateway.auth.errors import AuthErrorCode, AuthErrorResponse
-from app.gateway.authz import _ALL_PERMISSIONS, AuthContext
+from app.gateway.auth.platform_tokens import (
+    AGENTOPS_READ_SCOPES,
+    PlatformTokenError,
+    verify_platform_token,
+)
+from app.gateway.authz import _ALL_PERMISSIONS, AuthContext, Permissions
 from app.gateway.internal_auth import INTERNAL_AUTH_HEADER_NAME, get_internal_user, is_valid_internal_auth_token
 from deerflow.runtime.user_context import reset_current_user, set_current_user
 
@@ -38,8 +43,33 @@ _PUBLIC_EXACT_PATHS: frozenset[str] = frozenset(
         "/api/v1/auth/logout",
         "/api/v1/auth/setup-status",
         "/api/v1/auth/initialize",
+        "/api/v1/auth/mcp/token",
+        "/.well-known/jwks.json",
     }
 )
+
+
+def _bearer_token(request: Request) -> str | None:
+    authorization = request.headers.get("Authorization", "")
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer":
+        return None
+    return token.strip() or None
+
+
+def _authentication_error(
+    code: AuthErrorCode,
+    message: str,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "detail": AuthErrorResponse(
+                code=code,
+                message=message,
+            ).model_dump()
+        },
+    )
 
 
 def _is_public(path: str) -> bool:
@@ -77,19 +107,49 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         internal_user = None
+        platform_user = None
+        platform_scopes: frozenset[str] = frozenset()
         if is_valid_internal_auth_token(request.headers.get(INTERNAL_AUTH_HEADER_NAME)):
             internal_user = get_internal_user()
 
-        # Non-public path: require session cookie
-        if internal_user is None and not request.cookies.get("access_token"):
-            return JSONResponse(
-                status_code=401,
-                content={
-                    "detail": AuthErrorResponse(
-                        code=AuthErrorCode.NOT_AUTHENTICATED,
-                        message="Authentication required",
-                    ).model_dump()
-                },
+        bearer_token = _bearer_token(request) if internal_user is None else None
+        if bearer_token is not None:
+            try:
+                claims = verify_platform_token(bearer_token)
+            except PlatformTokenError:
+                return _authentication_error(
+                    AuthErrorCode.TOKEN_INVALID,
+                    "Invalid platform token",
+                )
+
+            from app.gateway.deps import get_local_provider
+
+            platform_user = await get_local_provider().get_user(claims.sub)
+            if platform_user is None:
+                return _authentication_error(
+                    AuthErrorCode.USER_NOT_FOUND,
+                    "Platform token user not found",
+                )
+            if (
+                platform_user.token_version != claims.ver
+                or platform_user.tenant_id != claims.tenant_id
+            ):
+                return _authentication_error(
+                    AuthErrorCode.TOKEN_INVALID,
+                    "Platform token is stale",
+                )
+            platform_scopes = frozenset(claims.scope)
+            request.state.platform_claims = claims
+            request.state.platform_scopes = platform_scopes
+
+        if (
+            internal_user is None
+            and platform_user is None
+            and not request.cookies.get("access_token")
+        ):
+            return _authentication_error(
+                AuthErrorCode.NOT_AUTHENTICATED,
+                "Authentication required",
             )
 
         # Strict JWT validation: reject junk/expired tokens with 401
@@ -107,18 +167,30 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         if internal_user is not None:
             user = internal_user
+            permissions = _ALL_PERMISSIONS
+        elif platform_user is not None:
+            user = platform_user
+            permissions = (
+                [Permissions.RUNS_READ]
+                if platform_scopes.intersection(AGENTOPS_READ_SCOPES)
+                else []
+            )
         else:
             try:
                 user = await get_current_user_from_request(request)
             except HTTPException as exc:
                 return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+            permissions = _ALL_PERMISSIONS
 
         # Stamp both request.state.user (for the contextvar pattern)
         # and request.state.auth (so @require_permission's "auth is
         # None" branch short-circuits instead of running the entire
         # JWT-decode + DB-lookup pipeline a second time per request).
         request.state.user = user
-        request.state.auth = AuthContext(user=user, permissions=_ALL_PERMISSIONS)
+        request.state.auth = AuthContext(
+            user=user,
+            permissions=permissions,
+        )
         token = set_current_user(user)
         try:
             return await call_next(request)

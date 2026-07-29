@@ -31,6 +31,7 @@ from deerflow.persistence.feedback import FeedbackRepository
 from deerflow.runtime import RunContext, RunManager, StreamBridge
 from deerflow.runtime.events.store.base import RunEventStore
 from deerflow.runtime.runs.store.base import RunStore
+from deerflow.runtime.user_context import DEFAULT_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
@@ -389,3 +390,12 @@ async def get_current_user(request: Request) -> str | None:
         return str(state_user.id)
     user = await get_optional_user_from_request(request)
     return str(user.id) if user else None
+
+
+def get_current_tenant_id(request: Request) -> str:
+    """Return the server-authenticated tenant, defaulting legacy users."""
+    user = getattr(request.state, "user", None)
+    return str(
+        getattr(user, "tenant_id", None)
+        or DEFAULT_TENANT_ID
+    )

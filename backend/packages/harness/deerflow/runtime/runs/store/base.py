@@ -60,6 +60,7 @@ class RunStore(abc.ABC):
         *,
         user_id: str | None,
         tenant_id: str | None = None,
+        thread_id: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 from _router_auth_helpers import make_authed_test_app
 from fastapi.testclient import TestClient
@@ -70,7 +70,11 @@ def _tool_error_events() -> list[dict]:
 
 def test_run_timeline_returns_normalized_events():
     event_store = _make_event_store(_tool_error_events())
-    app = _make_app(event_store=event_store, run_manager=_make_run_manager())
+    run_manager = _make_run_manager()
+    app = _make_app(
+        event_store=event_store,
+        run_manager=run_manager,
+    )
 
     with TestClient(app) as client:
         response = client.get("/api/threads/thread-diag/runs/run-diag/timeline")
@@ -82,6 +86,11 @@ def test_run_timeline_returns_normalized_events():
     assert body["timeline"][0]["phase"] == "tool"
     assert body["timeline"][1]["status"] == "error"
     event_store.list_events.assert_awaited_once_with("thread-diag", "run-diag", limit=201)
+    run_manager.get.assert_awaited_once_with(
+        "run-diag",
+        user_id=ANY,
+        tenant_id="default",
+    )
 
 
 def test_run_diagnostics_returns_metrics_and_failure_attribution():

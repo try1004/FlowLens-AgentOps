@@ -190,6 +190,7 @@ class RunRepository(RunStore):
         *,
         user_id: str | None | _AutoSentinel = AUTO,
         tenant_id: str | None | _AutoSentinel = AUTO,
+        thread_id: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,
@@ -206,6 +207,8 @@ class RunRepository(RunStore):
             stmt = stmt.where(RunRow.user_id == resolved_user_id)
         if resolved_tenant_id is not None:
             stmt = stmt.where(RunRow.tenant_id == resolved_tenant_id)
+        if thread_id is not None:
+            stmt = stmt.where(RunRow.thread_id == thread_id)
         if status is not None:
             stmt = stmt.where(RunRow.status == status)
         if started_after is not None:

@@ -46,7 +46,10 @@ def test_agentops_runs_returns_current_user_rows_and_cursor():
 
     with patch.object(agentops, "get_current_user", AsyncMock(return_value="user-1")):
         with TestClient(app) as client:
-            response = client.get("/api/agentops/runs?limit=1&status=error")
+            response = client.get(
+                "/api/agentops/runs"
+                "?limit=1&status=error&thread_id=thread-r2"
+            )
 
     assert response.status_code == 200
     body = response.json()
@@ -55,6 +58,8 @@ def test_agentops_runs_returns_current_user_rows_and_cursor():
     assert body["next_cursor"]
     manager.list_recent.assert_awaited_once_with(
         user_id="user-1",
+        tenant_id="default",
+        thread_id="thread-r2",
         limit=2,
         cursor=None,
         status="error",

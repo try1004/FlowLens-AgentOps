@@ -9,14 +9,24 @@ POST stream endpoint share this behaviour through the same cancel() call.
 from __future__ import annotations
 
 import asyncio
+from uuid import uuid4
 
 from _router_auth_helpers import make_authed_test_app
 from fastapi.testclient import TestClient
 
+from app.gateway.auth.models import User
 from app.gateway.routers import thread_runs
 from deerflow.runtime import RunManager, RunStatus
+from deerflow.runtime.user_context import (
+    reset_current_user,
+    set_current_user,
+)
 
 THREAD_ID = "thread-cancel-test"
+ROUTER_USER = User(
+    id=uuid4(),
+    email="cancel-route@example.com",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -25,7 +35,9 @@ THREAD_ID = "thread-cancel-test"
 
 
 def _make_app(mgr: RunManager) -> TestClient:
-    app = make_authed_test_app()
+    app = make_authed_test_app(
+        user_factory=lambda: ROUTER_USER,
+    )
     app.include_router(thread_runs.router)
     app.state.run_manager = mgr
     return TestClient(app, raise_server_exceptions=False)
@@ -40,7 +52,11 @@ def _create_interrupted_run(mgr: RunManager) -> str:
         await mgr.cancel(record.run_id)
         return record.run_id
 
-    return asyncio.run(_setup())
+    token = set_current_user(ROUTER_USER)
+    try:
+        return asyncio.run(_setup())
+    finally:
+        reset_current_user(token)
 
 
 # ---------------------------------------------------------------------------
@@ -116,7 +132,11 @@ class TestCancelRunEndpointIdempotency:
             await mgr.set_status(record.run_id, RunStatus.success)
             return mgr, record.run_id
 
-        mgr, run_id = asyncio.run(_setup())
+        token = set_current_user(ROUTER_USER)
+        try:
+            mgr, run_id = asyncio.run(_setup())
+        finally:
+            reset_current_user(token)
         client = _make_app(mgr)
         resp = client.post(f"/api/threads/{THREAD_ID}/runs/{run_id}/cancel")
         assert resp.status_code == 409

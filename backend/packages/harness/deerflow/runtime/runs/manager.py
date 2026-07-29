@@ -490,6 +490,7 @@ class RunManager:
         *,
         user_id: str | None,
         tenant_id: str | None = None,
+        thread_id: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,
@@ -503,6 +504,7 @@ class RunManager:
         rows = await self._store.list_recent(
             user_id=user_id,
             tenant_id=tenant_id,
+            thread_id=thread_id,
             limit=limit,
             cursor=cursor,
             status=status,

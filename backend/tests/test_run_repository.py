@@ -68,6 +68,34 @@ async def test_memory_run_store_list_recent_filters_status_and_time_window():
     assert [row["run_id"] for row in rows] == ["r3"]
 
 
+@pytest.mark.anyio
+async def test_memory_run_store_list_recent_filters_thread_before_paging():
+    store = MemoryRunStore()
+    await store.put(
+        "thread-a-old",
+        thread_id="thread-a",
+        user_id="u1",
+        tenant_id="tenant-a",
+        created_at="2026-01-01T00:00:00+00:00",
+    )
+    await store.put(
+        "thread-b-new",
+        thread_id="thread-b",
+        user_id="u1",
+        tenant_id="tenant-a",
+        created_at="2026-01-03T00:00:00+00:00",
+    )
+
+    rows = await store.list_recent(
+        user_id="u1",
+        tenant_id="tenant-a",
+        thread_id="thread-a",
+        limit=1,
+    )
+
+    assert [row["run_id"] for row in rows] == ["thread-a-old"]
+
+
 async def _make_repo(tmp_path):
     from deerflow.persistence.engine import get_session_factory, init_engine
 
@@ -218,6 +246,41 @@ class TestRunRepository:
         )
 
         assert [row["run_id"] for row in rows] == ["run-b", "run-a"]
+        await _cleanup()
+
+    @pytest.mark.anyio
+    async def test_list_recent_filters_by_thread_and_tenant(self, tmp_path):
+        repo = await _make_repo(tmp_path)
+        await repo.put(
+            "run-a",
+            thread_id="thread-a",
+            user_id="alice",
+            tenant_id="tenant-a",
+            created_at="2026-01-01T00:00:00+00:00",
+        )
+        await repo.put(
+            "run-b",
+            thread_id="thread-b",
+            user_id="alice",
+            tenant_id="tenant-a",
+            created_at="2026-01-02T00:00:00+00:00",
+        )
+        await repo.put(
+            "run-c",
+            thread_id="thread-a",
+            user_id="alice",
+            tenant_id="tenant-b",
+            created_at="2026-01-03T00:00:00+00:00",
+        )
+
+        rows = await repo.list_recent(
+            user_id="alice",
+            tenant_id="tenant-a",
+            thread_id="thread-a",
+            limit=20,
+        )
+
+        assert [row["run_id"] for row in rows] == ["run-a"]
         await _cleanup()
 
     @pytest.mark.anyio

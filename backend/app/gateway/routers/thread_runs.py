@@ -22,7 +22,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.gateway.authz import require_permission
-from app.gateway.deps import get_checkpointer, get_current_user, get_feedback_repo, get_run_event_store, get_run_manager, get_run_store, get_stream_bridge
+from app.gateway.deps import (
+    get_checkpointer,
+    get_current_tenant_id,
+    get_current_user,
+    get_feedback_repo,
+    get_run_event_store,
+    get_run_manager,
+    get_run_store,
+    get_stream_bridge,
+)
 from app.gateway.pagination import trim_run_message_page
 from app.gateway.services import sse_consumer, start_run, wait_for_run_completion
 from deerflow.models import create_chat_model
@@ -146,7 +155,11 @@ def _record_to_response(record: RunRecord) -> RunResponse:
 async def _get_run_or_404(thread_id: str, run_id: str, request: Request) -> RunRecord:
     run_mgr = get_run_manager(request)
     user_id = await get_current_user(request)
-    record = await run_mgr.get(run_id, user_id=user_id)
+    record = await run_mgr.get(
+        run_id,
+        user_id=user_id,
+        tenant_id=get_current_tenant_id(request),
+    )
     if record is None or record.thread_id != thread_id:
         raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
     return record
@@ -248,7 +261,11 @@ async def list_runs(thread_id: str, request: Request) -> list[RunResponse]:
     """List all runs for a thread."""
     run_mgr = get_run_manager(request)
     user_id = await get_current_user(request)
-    records = await run_mgr.list_by_thread(thread_id, user_id=user_id)
+    records = await run_mgr.list_by_thread(
+        thread_id,
+        user_id=user_id,
+        tenant_id=get_current_tenant_id(request),
+    )
     return [_record_to_response(r) for r in records]
 
 
@@ -277,9 +294,7 @@ async def cancel_run(
     - wait=false: Return immediately with 202
     """
     run_mgr = get_run_manager(request)
-    record = await run_mgr.get(run_id)
-    if record is None or record.thread_id != thread_id:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    record = await _get_run_or_404(thread_id, run_id, request)
 
     cancelled = await run_mgr.cancel(run_id, action=action)
     if not cancelled:
@@ -300,9 +315,7 @@ async def cancel_run(
 async def join_run(thread_id: str, run_id: str, request: Request) -> StreamingResponse:
     """Join an existing run's SSE stream."""
     run_mgr = get_run_manager(request)
-    record = await run_mgr.get(run_id)
-    if record is None or record.thread_id != thread_id:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    record = await _get_run_or_404(thread_id, run_id, request)
     if record.store_only:
         raise HTTPException(status_code=409, detail=f"Run {run_id} is not active on this worker and cannot be streamed")
 
@@ -340,9 +353,7 @@ async def stream_existing_run(
     remaining buffered events so the client observes a clean shutdown.
     """
     run_mgr = get_run_manager(request)
-    record = await run_mgr.get(run_id)
-    if record is None or record.thread_id != thread_id:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    record = await _get_run_or_404(thread_id, run_id, request)
     if record.store_only and action is None:
         raise HTTPException(status_code=409, detail=f"Run {run_id} is not active on this worker and cannot be streamed")
 

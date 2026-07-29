@@ -82,6 +82,7 @@ class MemoryRunStore(RunStore):
         *,
         user_id,
         tenant_id=None,
+        thread_id=None,
         limit=50,
         cursor=None,
         status=None,
@@ -93,6 +94,7 @@ class MemoryRunStore(RunStore):
             for run in self._runs.values()
             if (user_id is None or run.get("user_id") == user_id)
             and (tenant_id is None or run.get("tenant_id") == tenant_id)
+            and (thread_id is None or run.get("thread_id") == thread_id)
         ]
         if status is not None:
             results = [run for run in results if run.get("status") == status]

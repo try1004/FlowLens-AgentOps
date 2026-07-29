@@ -8,7 +8,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.gateway.authz import require_permission
-from app.gateway.deps import get_current_user, get_run_manager
+from app.gateway.deps import (
+    get_current_tenant_id,
+    get_current_user,
+    get_run_manager,
+)
 from deerflow.runtime import RunRecord, RunStatus
 from deerflow.runtime.runs.cursor import InvalidRunCursor, decode_run_cursor, encode_run_cursor
 
@@ -37,6 +41,7 @@ async def list_agentops_runs(
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None),
     status: RunStatus | None = Query(default=None),
+    thread_id: str | None = Query(default=None, min_length=1),
     started_after: datetime | None = Query(default=None),
     started_before: datetime | None = Query(default=None),
 ) -> dict[str, Any]:
@@ -51,8 +56,11 @@ async def list_agentops_runs(
     user_id = await get_current_user(request)
     if user_id is None:
         raise HTTPException(status_code=401, detail="Authentication required")
+    tenant_id = get_current_tenant_id(request)
     records = await get_run_manager(request).list_recent(
         user_id=user_id,
+        tenant_id=tenant_id,
+        thread_id=thread_id,
         limit=limit + 1,
         cursor=cursor,
         status=status.value if status is not None else None,
@@ -70,3 +78,26 @@ async def list_agentops_runs(
         "has_more": has_more,
         "next_cursor": next_cursor,
     }
+
+
+@router.get("/runs/{run_id}")
+@require_permission("runs", "read")
+async def get_agentops_run(
+    run_id: str,
+    request: Request,
+) -> dict[str, Any]:
+    """Return an owner-safe stable run summary for MCP consumers."""
+    user_id = await get_current_user(request)
+    if user_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required",
+        )
+    record = await get_run_manager(request).get(
+        run_id,
+        user_id=user_id,
+        tenant_id=get_current_tenant_id(request),
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return _run_summary(record)

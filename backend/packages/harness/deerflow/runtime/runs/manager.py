@@ -10,6 +10,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from deerflow.runtime.user_context import (
+    DEFAULT_TENANT_ID,
+    DEFAULT_USER_ID,
+    get_effective_tenant_id,
+    get_effective_user_id,
+)
 from deerflow.utils.time import now_iso as _now_iso
 
 from .schemas import DisconnectMode, RunStatus
@@ -80,6 +86,8 @@ class RunRecord:
     assistant_id: str | None
     status: RunStatus
     on_disconnect: DisconnectMode
+    user_id: str = DEFAULT_USER_ID
+    tenant_id: str = DEFAULT_TENANT_ID
     multitask_strategy: str = "reject"
     metadata: dict = field(default_factory=dict)
     kwargs: dict = field(default_factory=dict)
@@ -127,6 +135,8 @@ class RunManager:
         return {
             "thread_id": record.thread_id,
             "assistant_id": record.assistant_id,
+            "user_id": record.user_id,
+            "tenant_id": record.tenant_id,
             "status": record.status.value,
             "multitask_strategy": record.multitask_strategy,
             "metadata": record.metadata or {},
@@ -236,6 +246,8 @@ class RunManager:
             assistant_id=row.get("assistant_id"),
             status=RunStatus(row.get("status") or RunStatus.pending.value),
             on_disconnect=DisconnectMode(row.get("on_disconnect") or DisconnectMode.cancel.value),
+            user_id=str(row.get("user_id") or DEFAULT_USER_ID),
+            tenant_id=str(row.get("tenant_id") or DEFAULT_TENANT_ID),
             multitask_strategy=row.get("multitask_strategy") or "reject",
             metadata=row.get("metadata") or {},
             kwargs=row.get("kwargs") or {},
@@ -330,6 +342,8 @@ class RunManager:
             assistant_id=assistant_id,
             status=RunStatus.pending,
             on_disconnect=on_disconnect,
+            user_id=get_effective_user_id(),
+            tenant_id=get_effective_tenant_id(),
             multitask_strategy=multitask_strategy,
             metadata=metadata or {},
             kwargs=kwargs or {},
@@ -352,21 +366,36 @@ class RunManager:
         logger.info("Run created: run_id=%s thread_id=%s", run_id, thread_id)
         return record
 
-    async def get(self, run_id: str, *, user_id: str | None = None) -> RunRecord | None:
+    async def get(
+        self,
+        run_id: str,
+        *,
+        user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> RunRecord | None:
         """Return a run record by ID, or ``None``.
 
         Args:
             run_id: The run ID to look up.
-            user_id: Optional user ID for permission filtering when hydrating from store.
+            user_id: Optional user ID for permission filtering.
+            tenant_id: Optional tenant ID for permission filtering.
         """
         async with self._lock:
             record = self._runs.get(run_id)
         if record is not None:
+            if user_id is not None and record.user_id != user_id:
+                return None
+            if tenant_id is not None and record.tenant_id != tenant_id:
+                return None
             return record
         if self._store is None:
             return None
         try:
-            row = await self._store.get(run_id, user_id=user_id)
+            row = await self._store.get(
+                run_id,
+                user_id=user_id,
+                tenant_id=tenant_id,
+            )
         except Exception:
             logger.warning("Failed to hydrate run %s from store", run_id, exc_info=True)
             return None
@@ -375,6 +404,10 @@ class RunManager:
         async with self._lock:
             record = self._runs.get(run_id)
         if record is not None:
+            if user_id is not None and record.user_id != user_id:
+                return None
+            if tenant_id is not None and record.tenant_id != tenant_id:
+                return None
             return record
         if row is None:
             return None
@@ -384,14 +417,31 @@ class RunManager:
             logger.warning("Failed to map store row for run %s", run_id, exc_info=True)
             return None
 
-    async def aget(self, run_id: str, *, user_id: str | None = None) -> RunRecord | None:
+    async def aget(
+        self,
+        run_id: str,
+        *,
+        user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> RunRecord | None:
         """Return a run record by ID, checking the persistent store as fallback.
 
         Alias for :meth:`get` for backward compatibility.
         """
-        return await self.get(run_id, user_id=user_id)
+        return await self.get(
+            run_id,
+            user_id=user_id,
+            tenant_id=tenant_id,
+        )
 
-    async def list_by_thread(self, thread_id: str, *, user_id: str | None = None, limit: int = 100) -> list[RunRecord]:
+    async def list_by_thread(
+        self,
+        thread_id: str,
+        *,
+        user_id: str | None = None,
+        tenant_id: str | None = None,
+        limit: int = 100,
+    ) -> list[RunRecord]:
         """Return runs for a given thread, newest first, at most ``limit`` records.
 
         In-memory runs take precedence only when the same ``run_id`` exists in both
@@ -405,13 +455,24 @@ class RunManager:
         """
         async with self._lock:
             # Dict insertion order gives deterministic results when timestamps tie.
-            memory_records = [r for r in self._runs.values() if r.thread_id == thread_id]
+            memory_records = [
+                record
+                for record in self._runs.values()
+                if record.thread_id == thread_id
+                and (user_id is None or record.user_id == user_id)
+                and (tenant_id is None or record.tenant_id == tenant_id)
+            ]
         if self._store is None:
             return sorted(memory_records, key=lambda r: r.created_at, reverse=True)[:limit]
         records_by_id = {record.run_id: record for record in memory_records}
         store_limit = max(0, limit - len(memory_records))
         try:
-            rows = await self._store.list_by_thread(thread_id, user_id=user_id, limit=store_limit)
+            rows = await self._store.list_by_thread(
+                thread_id,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                limit=store_limit,
+            )
         except Exception:
             logger.warning("Failed to hydrate runs for thread %s from store", thread_id, exc_info=True)
             return sorted(memory_records, key=lambda r: r.created_at, reverse=True)[:limit]
@@ -428,6 +489,7 @@ class RunManager:
         self,
         *,
         user_id: str | None,
+        tenant_id: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,
@@ -440,6 +502,7 @@ class RunManager:
             return []
         rows = await self._store.list_recent(
             user_id=user_id,
+            tenant_id=tenant_id,
             limit=limit,
             cursor=cursor,
             status=status,
@@ -573,6 +636,8 @@ class RunManager:
                 assistant_id=assistant_id,
                 status=RunStatus.pending,
                 on_disconnect=on_disconnect,
+                user_id=get_effective_user_id(),
+                tenant_id=get_effective_tenant_id(),
                 multitask_strategy=multitask_strategy,
                 metadata=metadata or {},
                 kwargs=kwargs or {},

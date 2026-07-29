@@ -35,6 +35,7 @@ from deerflow.runtime import (
     run_agent,
 )
 from deerflow.runtime.runs.naming import resolve_root_run_name
+from deerflow.runtime.user_context import DEFAULT_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,9 @@ def inject_authenticated_user_context(config: dict[str, Any], request: Request) 
     runtime_context = config.setdefault("context", {})
     if isinstance(runtime_context, dict):
         runtime_context["user_id"] = str(user_id)
+        runtime_context["tenant_id"] = str(
+            getattr(user, "tenant_id", None) or DEFAULT_TENANT_ID
+        )
 
 
 def resolve_agent_factory(assistant_id: str | None):

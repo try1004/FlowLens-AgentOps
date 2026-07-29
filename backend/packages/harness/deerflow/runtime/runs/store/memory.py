@@ -23,6 +23,7 @@ class MemoryRunStore(RunStore):
         thread_id,
         assistant_id=None,
         user_id=None,
+        tenant_id=None,
         model_name=None,
         status="pending",
         multitask_strategy="reject",
@@ -37,6 +38,7 @@ class MemoryRunStore(RunStore):
             "thread_id": thread_id,
             "assistant_id": assistant_id,
             "user_id": user_id,
+            "tenant_id": tenant_id,
             "model_name": model_name,
             "status": status,
             "multitask_strategy": multitask_strategy,
@@ -47,16 +49,31 @@ class MemoryRunStore(RunStore):
             "updated_at": now,
         }
 
-    async def get(self, run_id, *, user_id=None):
+    async def get(self, run_id, *, user_id=None, tenant_id=None):
         run = self._runs.get(run_id)
         if run is None:
             return None
         if user_id is not None and run.get("user_id") != user_id:
             return None
+        if tenant_id is not None and run.get("tenant_id") != tenant_id:
+            return None
         return run
 
-    async def list_by_thread(self, thread_id, *, user_id=None, limit=100):
-        results = [r for r in self._runs.values() if r["thread_id"] == thread_id and (user_id is None or r.get("user_id") == user_id)]
+    async def list_by_thread(
+        self,
+        thread_id,
+        *,
+        user_id=None,
+        tenant_id=None,
+        limit=100,
+    ):
+        results = [
+            run
+            for run in self._runs.values()
+            if run["thread_id"] == thread_id
+            and (user_id is None or run.get("user_id") == user_id)
+            and (tenant_id is None or run.get("tenant_id") == tenant_id)
+        ]
         results.sort(key=lambda r: r["created_at"], reverse=True)
         return results[:limit]
 
@@ -64,13 +81,19 @@ class MemoryRunStore(RunStore):
         self,
         *,
         user_id,
+        tenant_id=None,
         limit=50,
         cursor=None,
         status=None,
         started_after=None,
         started_before=None,
     ):
-        results = [run for run in self._runs.values() if user_id is None or run.get("user_id") == user_id]
+        results = [
+            run
+            for run in self._runs.values()
+            if (user_id is None or run.get("user_id") == user_id)
+            and (tenant_id is None or run.get("tenant_id") == tenant_id)
+        ]
         if status is not None:
             results = [run for run in results if run.get("status") == status]
         if started_after is not None:

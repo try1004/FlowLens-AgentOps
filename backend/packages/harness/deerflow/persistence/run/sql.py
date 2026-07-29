@@ -17,7 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from deerflow.persistence.run.model import RunRow
 from deerflow.runtime.runs.cursor import decode_run_cursor
 from deerflow.runtime.runs.store.base import RunStore
-from deerflow.runtime.user_context import AUTO, _AutoSentinel, resolve_user_id
+from deerflow.runtime.user_context import (
+    AUTO,
+    _AutoSentinel,
+    resolve_tenant_id,
+    resolve_user_id,
+)
 from deerflow.utils.time import coerce_iso
 
 
@@ -86,6 +91,7 @@ class RunRepository(RunStore):
         thread_id,
         assistant_id=None,
         user_id: str | None | _AutoSentinel = AUTO,
+        tenant_id: str | None | _AutoSentinel = AUTO,
         model_name: str | None = None,
         status="pending",
         multitask_strategy="reject",
@@ -102,12 +108,17 @@ class RunRepository(RunStore):
         commit from turning the retry into a primary-key failure.
         """
         resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.put")
+        resolved_tenant_id = resolve_tenant_id(
+            tenant_id,
+            method_name="RunRepository.put",
+        )
         now = datetime.now(UTC)
         created = datetime.fromisoformat(created_at) if created_at else now
         values = {
             "thread_id": thread_id,
             "assistant_id": assistant_id,
             "user_id": resolved_user_id,
+            "tenant_id": resolved_tenant_id,
             "model_name": self._normalize_model_name(model_name),
             "status": status,
             "multitask_strategy": multitask_strategy,
@@ -131,13 +142,23 @@ class RunRepository(RunStore):
         run_id,
         *,
         user_id: str | None | _AutoSentinel = AUTO,
+        tenant_id: str | None | _AutoSentinel = AUTO,
     ):
         resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.get")
+        resolved_tenant_id = resolve_tenant_id(
+            tenant_id,
+            method_name="RunRepository.get",
+        )
         async with self._sf() as session:
             row = await session.get(RunRow, run_id)
             if row is None:
                 return None
             if resolved_user_id is not None and row.user_id != resolved_user_id:
+                return None
+            if (
+                resolved_tenant_id is not None
+                and row.tenant_id != resolved_tenant_id
+            ):
                 return None
             return self._row_to_dict(row)
 
@@ -146,12 +167,19 @@ class RunRepository(RunStore):
         thread_id,
         *,
         user_id: str | None | _AutoSentinel = AUTO,
+        tenant_id: str | None | _AutoSentinel = AUTO,
         limit=100,
     ):
         resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.list_by_thread")
+        resolved_tenant_id = resolve_tenant_id(
+            tenant_id,
+            method_name="RunRepository.list_by_thread",
+        )
         stmt = select(RunRow).where(RunRow.thread_id == thread_id)
         if resolved_user_id is not None:
             stmt = stmt.where(RunRow.user_id == resolved_user_id)
+        if resolved_tenant_id is not None:
+            stmt = stmt.where(RunRow.tenant_id == resolved_tenant_id)
         stmt = stmt.order_by(RunRow.created_at.desc()).limit(limit)
         async with self._sf() as session:
             result = await session.execute(stmt)
@@ -161,6 +189,7 @@ class RunRepository(RunStore):
         self,
         *,
         user_id: str | None | _AutoSentinel = AUTO,
+        tenant_id: str | None | _AutoSentinel = AUTO,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,
@@ -168,9 +197,15 @@ class RunRepository(RunStore):
         started_before: str | None = None,
     ) -> list[dict[str, Any]]:
         resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.list_recent")
+        resolved_tenant_id = resolve_tenant_id(
+            tenant_id,
+            method_name="RunRepository.list_recent",
+        )
         stmt = select(RunRow)
         if resolved_user_id is not None:
             stmt = stmt.where(RunRow.user_id == resolved_user_id)
+        if resolved_tenant_id is not None:
+            stmt = stmt.where(RunRow.tenant_id == resolved_tenant_id)
         if status is not None:
             stmt = stmt.where(RunRow.status == status)
         if started_after is not None:
@@ -210,13 +245,23 @@ class RunRepository(RunStore):
         run_id,
         *,
         user_id: str | None | _AutoSentinel = AUTO,
+        tenant_id: str | None | _AutoSentinel = AUTO,
     ):
         resolved_user_id = resolve_user_id(user_id, method_name="RunRepository.delete")
+        resolved_tenant_id = resolve_tenant_id(
+            tenant_id,
+            method_name="RunRepository.delete",
+        )
         async with self._sf() as session:
             row = await session.get(RunRow, run_id)
             if row is None:
                 return
             if resolved_user_id is not None and row.user_id != resolved_user_id:
+                return
+            if (
+                resolved_tenant_id is not None
+                and row.tenant_id != resolved_tenant_id
+            ):
                 return
             await session.delete(row)
             await session.commit()

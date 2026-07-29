@@ -23,6 +23,7 @@ class RunStore(abc.ABC):
         thread_id: str,
         assistant_id: str | None = None,
         user_id: str | None = None,
+        tenant_id: str | None = None,
         model_name: str | None = None,
         status: str = "pending",
         multitask_strategy: str = "reject",
@@ -39,6 +40,7 @@ class RunStore(abc.ABC):
         run_id: str,
         *,
         user_id: str | None = None,
+        tenant_id: str | None = None,
     ) -> dict[str, Any] | None:
         pass
 
@@ -48,6 +50,7 @@ class RunStore(abc.ABC):
         thread_id: str,
         *,
         user_id: str | None = None,
+        tenant_id: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         pass
@@ -56,6 +59,7 @@ class RunStore(abc.ABC):
         self,
         *,
         user_id: str | None,
+        tenant_id: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         status: str | None = None,

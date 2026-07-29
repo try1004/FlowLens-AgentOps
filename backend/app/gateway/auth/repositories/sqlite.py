@@ -36,6 +36,7 @@ class SQLiteUserRepository(UserRepository):
     def _row_to_user(row: UserRow) -> User:
         return User(
             id=UUID(row.id),
+            tenant_id=row.tenant_id,
             email=row.email,
             password_hash=row.password_hash,
             system_role=row.system_role,  # type: ignore[arg-type]
@@ -52,6 +53,7 @@ class SQLiteUserRepository(UserRepository):
     def _user_to_row(user: User) -> UserRow:
         return UserRow(
             id=str(user.id),
+            tenant_id=user.tenant_id,
             email=user.email,
             password_hash=user.password_hash,
             system_role=user.system_role,
@@ -100,6 +102,7 @@ class SQLiteUserRepository(UserRepository):
                 # a row that no longer exists.
                 raise UserNotFoundError(f"User {user.id} no longer exists")
             row.email = user.email
+            row.tenant_id = user.tenant_id
             row.password_hash = user.password_hash
             row.system_role = user.system_role
             row.oauth_provider = user.oauth_provider

@@ -95,6 +95,7 @@ def require_current_user() -> CurrentUser:
 # ---------------------------------------------------------------------------
 
 DEFAULT_USER_ID: Final[str] = "default"
+DEFAULT_TENANT_ID: Final[str] = "default"
 
 
 def get_effective_user_id() -> str:
@@ -107,6 +108,13 @@ def get_effective_user_id() -> str:
     if user is None:
         return DEFAULT_USER_ID
     return str(user.id)
+
+
+def get_effective_tenant_id() -> str:
+    """Return the current tenant id, defaulting legacy users to ``default``."""
+    user = _current_user.get()
+    tenant_id = getattr(user, "tenant_id", None) if user is not None else None
+    return str(tenant_id or DEFAULT_TENANT_ID)
 
 
 def resolve_runtime_user_id(runtime: object | None) -> str:
@@ -135,6 +143,16 @@ def resolve_runtime_user_id(runtime: object | None) -> str:
         if ctx_user_id:
             return str(ctx_user_id)
     return get_effective_user_id()
+
+
+def resolve_runtime_tenant_id(runtime: object | None) -> str:
+    """Resolve tenant identity from runtime context, then request context."""
+    context = getattr(runtime, "context", None)
+    if isinstance(context, dict):
+        tenant_id = context.get("tenant_id")
+        if tenant_id:
+            return str(tenant_id)
+    return get_effective_tenant_id()
 
 
 # ---------------------------------------------------------------------------
@@ -192,4 +210,22 @@ def resolve_user_id(
         # not supported"). Honour the documented return type here
         # rather than ripple a type change through every caller.
         return str(user.id)
+    return value
+
+
+def resolve_tenant_id(
+    value: str | None | _AutoSentinel,
+    *,
+    method_name: str = "repository method",
+) -> str | None:
+    """Resolve a repository tenant filter with the same semantics as user_id."""
+    if isinstance(value, _AutoSentinel):
+        user = _current_user.get()
+        if user is None:
+            raise RuntimeError(
+                f"{method_name} called with tenant_id=AUTO but no user context is set; "
+                "pass an explicit tenant_id, set the contextvar via auth middleware, "
+                "or opt out with tenant_id=None for migration/CLI paths."
+            )
+        return str(getattr(user, "tenant_id", None) or DEFAULT_TENANT_ID)
     return value

@@ -22,12 +22,21 @@ function runLabel(runId: string): string {
 
 function StatusIcon({ status }: { status: RunSummary["status"] }) {
   if (status === "success") {
-    return <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />;
+    return (
+      <CheckCircle2
+        className="size-3.5 text-[var(--agentops-success)]"
+        aria-hidden
+      />
+    );
   }
   if (["error", "timeout", "interrupted"].includes(status)) {
-    return <XCircle className="size-3.5 text-red-600" aria-hidden />;
+    return (
+      <XCircle className="size-3.5 text-[var(--agentops-danger)]" aria-hidden />
+    );
   }
-  return <Clock3 className="size-3.5 text-amber-600" aria-hidden />;
+  return (
+    <Clock3 className="size-3.5 text-[var(--agentops-warning)]" aria-hidden />
+  );
 }
 
 export function RunExplorer({
@@ -63,17 +72,17 @@ export function RunExplorer({
 
   return (
     <aside
-      className="bg-background flex h-full min-h-0 flex-col border-r"
+      className="agentops-panel flex h-full min-h-0 flex-col overflow-hidden"
       aria-label="Run Explorer"
     >
-      <div className="border-b px-4 py-4">
+      <div className="agentops-divider border-b px-4 py-4">
         <div className="mb-3 flex items-center gap-2">
           <Activity
-            className="size-4 text-cyan-700 dark:text-cyan-300"
+            className="size-4 text-[var(--agentops-accent)]"
             aria-hidden
           />
           <h2 className="text-sm font-semibold">Run Explorer</h2>
-          <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+          <span className="agentops-muted ml-auto text-xs tabular-nums">
             {runs.length}
           </span>
           {onClose ? (
@@ -82,7 +91,7 @@ export function RunExplorer({
               aria-label="Close run explorer"
               title="Close run explorer"
               onClick={onClose}
-              className="hover:bg-muted flex size-7 items-center justify-center rounded-md min-[1100px]:hidden"
+              className="agentops-control flex size-7 items-center justify-center min-[1100px]:hidden"
             >
               <X className="size-4" aria-hidden />
             </button>
@@ -91,7 +100,7 @@ export function RunExplorer({
 
         <label className="relative block">
           <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            className="agentops-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
             aria-hidden
           />
           <span className="sr-only">Search runs</span>
@@ -99,12 +108,12 @@ export function RunExplorer({
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search runs"
-            className="border-input bg-background h-9 w-full rounded-md border pr-3 pl-9 text-sm outline-none focus:border-cyan-600"
+            className="agentops-control h-9 w-full pr-3 pl-9 text-sm outline-none"
           />
         </label>
 
         <div
-          className="bg-muted mt-3 grid grid-cols-3 rounded-md p-0.5"
+          className="agentops-segmented mt-3 grid grid-cols-3"
           aria-label="Run status"
         >
           {(["all", "running", "error"] as const).map((value) => (
@@ -113,7 +122,7 @@ export function RunExplorer({
               type="button"
               aria-pressed={statusFilter === value}
               onClick={() => onStatusFilterChange(value)}
-              className="aria-pressed:bg-background h-7 rounded-sm px-2 text-xs font-medium capitalize aria-pressed:shadow-sm"
+              className="agentops-focus-ring h-7 rounded-md px-2 text-xs font-medium capitalize"
             >
               {value === "error" ? "Failed" : value}
             </button>
@@ -137,21 +146,21 @@ export function RunExplorer({
                 aria-label={`${runLabel(run.run_id)}, ${run.status}`}
                 aria-pressed={selected}
                 onClick={() => onSelect(run)}
-                className="hover:bg-muted flex min-h-20 w-full flex-col justify-center rounded-md border border-transparent px-3 py-2 text-left transition-colors aria-pressed:border-cyan-600 aria-pressed:bg-cyan-50/70 dark:aria-pressed:bg-cyan-950/30"
+                className="agentops-run-item agentops-focus-ring flex min-h-20 w-full flex-col justify-center px-3 py-2.5 text-left"
               >
                 <span className="flex w-full min-w-0 items-center gap-2">
                   <StatusIcon status={run.status} />
                   <span className="truncate text-sm font-medium">
                     {runLabel(run.run_id)}
                   </span>
-                  <span className="text-muted-foreground ml-auto text-[11px] tabular-nums">
+                  <span className="agentops-muted ml-auto text-[11px] tabular-nums">
                     {run.total_tokens.toLocaleString()} tok
                   </span>
                 </span>
-                <span className="text-muted-foreground mt-1 block w-full truncate font-mono text-[11px]">
+                <span className="agentops-muted mt-1 block w-full truncate font-mono text-[11px]">
                   {run.run_id}
                 </span>
-                <span className="text-muted-foreground mt-1 text-[11px]">
+                <span className="agentops-muted mt-1 text-[11px]">
                   Updated {new Date(run.updated_at).toLocaleTimeString()}
                 </span>
               </button>

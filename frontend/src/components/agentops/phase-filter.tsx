@@ -21,15 +21,15 @@ export function PhaseFilter({
   onChange: (value: PhaseFilterValue) => void;
 }) {
   return (
-    <div className="overflow-x-auto px-4 py-3" aria-label="Timeline phase">
-      <div className="bg-muted flex w-max min-w-full rounded-md p-0.5">
+    <div className="overflow-x-auto px-5 py-3" aria-label="Timeline phase">
+      <div className="agentops-segmented flex w-max min-w-full">
         {FILTERS.map((filter) => (
           <button
             key={filter.value}
             type="button"
             aria-pressed={value === filter.value}
             onClick={() => onChange(filter.value)}
-            className="aria-pressed:bg-background h-7 shrink-0 rounded-sm px-3 text-xs font-medium aria-pressed:shadow-sm"
+            className="agentops-focus-ring h-7 shrink-0 rounded-md px-3 text-xs font-medium"
           >
             {filter.label}
           </button>

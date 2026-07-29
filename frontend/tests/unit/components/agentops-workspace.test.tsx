@@ -88,6 +88,23 @@ describe("AgentOpsWorkspace", () => {
     expect(screen.getByText("ToolException")).toBeVisible();
   });
 
+  test("keeps selected run and phase filter states accessible", async () => {
+    const user = userEvent.setup();
+    renderWorkspace("tool-error");
+
+    const selectedRun = await screen.findByRole("button", {
+      name: /tool error, error/i,
+    });
+    expect(selectedRun).toHaveAttribute("aria-pressed", "true");
+
+    const toolFilter = await screen.findByRole("button", { name: /^Tool$/ });
+    await user.click(toolFilter);
+
+    expect(
+      await screen.findByRole("button", { name: /^Tool$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("root cause evidence opens the matching redacted event", async () => {
     const user = userEvent.setup();
     renderWorkspace("tool-error");

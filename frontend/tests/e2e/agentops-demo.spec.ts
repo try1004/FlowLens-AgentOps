@@ -7,14 +7,24 @@ const viewports = [
 ] as const;
 
 test("static demo switches diagnostic scenarios", async ({ page }) => {
+  const clientErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") clientErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => clientErrors.push(error.message));
+
   await page.goto("/");
 
   await page.getByRole("button", { name: /mcp auth error/i }).click();
 
   await expect(page.getByText("MCP_AUTH_ERROR")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Event 4: mcp.oauth.error" }),
+    page.getByRole("button", {
+      name: "Event 4: mcp.oauth.error",
+      exact: true,
+    }),
   ).toBeVisible();
+  expect(clientErrors).toEqual([]);
 });
 
 for (const viewport of viewports) {
@@ -39,9 +49,26 @@ for (const viewport of viewports) {
 
     await expect(page.getByText("Duration", { exact: true })).toBeVisible();
 
+    if (viewport.width < 1100) {
+      await page.getByRole("tab", { name: "Trace" }).click();
+    }
+    const trace = page.getByLabel("Execution trace");
+    await trace.scrollIntoViewIfNeeded();
+    await expect(trace).toBeVisible();
+    await page
+      .getByRole("button", { name: "Trace event 4: tool.error" })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Event 4 details" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close event details" }).click();
+
     const timelineHeading = page.getByRole("heading", {
       name: "Execution Timeline",
     });
+    if (viewport.width < 1100) {
+      await page.getByRole("tab", { name: "Timeline" }).click();
+    }
     await timelineHeading.scrollIntoViewIfNeeded();
     await expect(timelineHeading).toBeVisible();
 

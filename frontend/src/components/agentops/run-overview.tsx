@@ -14,7 +14,8 @@ function statusClass(status: RunSummary["status"] | undefined): string {
 }
 
 function StatusIcon({ status }: { status: RunSummary["status"] | undefined }) {
-  if (status === "success") return <CircleCheck className="size-4" aria-hidden />;
+  if (status === "success")
+    return <CircleCheck className="size-4" aria-hidden />;
   if (["error", "timeout", "interrupted"].includes(status ?? "")) {
     return <CircleAlert className="size-4" aria-hidden />;
   }
@@ -55,11 +56,15 @@ export function RunOverview({
 
       {run ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-          <span className="text-muted-foreground min-w-0 truncate">
-            Thread: <span className="font-mono text-foreground">{run.thread_id}</span>
+          <span className="agentops-muted min-w-0 truncate">
+            Thread:{" "}
+            <span className="text-foreground font-mono">{run.thread_id}</span>
           </span>
-          <span className="text-muted-foreground min-w-0 truncate">
-            Model: <span className="text-foreground">{run.model_name ?? "Not reported"}</span>
+          <span className="agentops-muted min-w-0 truncate">
+            Model:{" "}
+            <span className="text-foreground">
+              {run.model_name ?? "Not reported"}
+            </span>
           </span>
           <span
             className={`${statusClass(run.status)} inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium capitalize`}

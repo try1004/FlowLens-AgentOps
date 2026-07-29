@@ -34,16 +34,16 @@ export function MetricsStrip({
   ];
 
   return (
-    <dl className="grid min-h-20 grid-cols-2 border-b sm:grid-cols-4 xl:grid-cols-7">
+    <dl className="agentops-metrics grid min-h-20 grid-cols-2 border-b sm:grid-cols-4 xl:grid-cols-7">
       {cells.map(([label, value]) => (
         <div
           key={label}
-          className="flex min-w-28 flex-col justify-center border-r border-b px-4 py-3 last:border-r-0 sm:border-b-0"
+          className="agentops-metric-cell flex min-w-28 flex-col justify-center border-r border-b px-5 py-3.5 last:border-r-0 sm:border-b-0"
         >
-          <dt className="text-muted-foreground truncate text-[11px] font-medium uppercase">
+          <dt className="agentops-muted truncate text-[11px] font-medium uppercase">
             {label}
           </dt>
-          <dd className="mt-1 truncate text-sm font-semibold capitalize tabular-nums">
+          <dd className="mt-1 truncate text-[15px] font-semibold capitalize tabular-nums">
             {value}
           </dd>
         </div>

@@ -52,42 +52,38 @@ export function DiagnosticsPanel({
 
   return (
     <aside
-      className="bg-background h-full min-h-72 overflow-y-auto p-5"
+      className="agentops-panel h-full min-h-72 overflow-y-auto p-5 sm:p-6"
       aria-label="Root Cause"
     >
       <div className="flex items-center gap-2">
         <FileSearch
-          className="size-4 text-cyan-700 dark:text-cyan-300"
+          className="size-4 text-[var(--agentops-accent)]"
           aria-hidden
         />
         <h2 className="text-sm font-semibold">Root Cause</h2>
       </div>
 
       <div className="mt-5 flex items-center gap-2">
-        <span className="bg-muted rounded px-2 py-1 text-[10px] font-semibold uppercase">
+        <span className="agentops-status-neutral rounded-md px-2 py-1 text-[10px] font-semibold uppercase">
           Rule-based
         </span>
-        <span className="text-muted-foreground text-xs tabular-nums">
+        <span className="agentops-muted text-xs tabular-nums">
           {Math.round(failure.confidence * 100)}% confidence
         </span>
       </div>
 
-      <p className="mt-3 font-mono text-lg font-semibold break-words text-cyan-800 dark:text-cyan-200">
+      <p className="mt-3 font-mono text-lg font-semibold break-words text-[var(--agentops-accent-ink)]">
         {failure.primary_cause}
       </p>
-      <p className="text-muted-foreground mt-3 text-sm leading-6">
+      <p className="agentops-muted mt-3 text-sm leading-6">
         {failure.root_cause}
       </p>
 
       <div className="mt-6">
-        <h3 className="text-muted-foreground text-[11px] font-medium uppercase">
-          Evidence
-        </h3>
+        <h3 className="agentops-eyebrow">Evidence</h3>
         <div className="mt-2 space-y-2">
           {failure.evidence.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              No failure evidence.
-            </p>
+            <p className="agentops-muted text-sm">No failure evidence.</p>
           ) : null}
           {failure.evidence.map((evidence) => (
             <button
@@ -98,14 +94,14 @@ export function DiagnosticsPanel({
               onClick={() =>
                 evidence.seq !== null && onEvidenceSelect(evidence.seq)
               }
-              className="hover:bg-muted flex w-full items-start gap-2 rounded-md border px-3 py-2.5 text-left disabled:opacity-60"
+              className="agentops-evidence agentops-focus-ring flex w-full items-start gap-2 px-3 py-2.5 text-left disabled:opacity-60"
             >
               <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0">
                 <span className="block truncate font-mono text-[11px]">
                   #{evidence.seq} {evidence.event_type}
                 </span>
-                <span className="text-muted-foreground mt-1 block text-xs leading-5">
+                <span className="agentops-muted mt-1 block text-xs leading-5">
                   {evidence.summary}
                 </span>
               </span>
@@ -116,9 +112,7 @@ export function DiagnosticsPanel({
 
       {failure.contributing_causes.length > 0 ? (
         <div className="mt-6">
-          <h3 className="text-muted-foreground text-[11px] font-medium uppercase">
-            Contributing
-          </h3>
+          <h3 className="agentops-eyebrow">Contributing</h3>
           {failure.contributing_causes.map((cause) => (
             <p key={cause.category} className="mt-2 font-mono text-xs">
               {cause.category}
@@ -127,16 +121,14 @@ export function DiagnosticsPanel({
         </div>
       ) : null}
 
-      <div className="mt-6 border-t pt-4">
-        <h3 className="text-muted-foreground text-[11px] font-medium uppercase">
-          Suggested action
-        </h3>
+      <div className="agentops-divider mt-6 border-t pt-4">
+        <h3 className="agentops-eyebrow">Suggested action</h3>
         <p className="mt-2 text-sm leading-6">{failure.suggested_action}</p>
       </div>
 
       {explanation ? (
-        <div className="mt-5 border-l-2 border-cyan-600 pl-3">
-          <p className="text-muted-foreground text-[11px] font-medium uppercase">
+        <div className="agentops-diagnostic-callout mt-5 pl-3">
+          <p className="agentops-eyebrow">
             {explanation.status === "replay"
               ? "Replay explanation"
               : "Model explanation"}
@@ -145,7 +137,9 @@ export function DiagnosticsPanel({
         </div>
       ) : null}
       {explanationError ? (
-        <p className="mt-3 text-xs text-red-700">{explanationError}</p>
+        <p className="mt-3 text-xs text-[var(--agentops-danger)]">
+          {explanationError}
+        </p>
       ) : null}
 
       <div className="mt-6 grid grid-cols-2 gap-2">
@@ -153,7 +147,7 @@ export function DiagnosticsPanel({
           type="button"
           onClick={explain}
           disabled={isExplaining}
-          className="hover:bg-muted flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium disabled:opacity-60"
+          className="agentops-control flex h-9 items-center justify-center gap-2 px-3 text-xs font-medium disabled:opacity-60"
         >
           <Sparkles className="size-3.5" aria-hidden />
           {isExplaining ? "Explaining" : "Explain"}
@@ -163,7 +157,7 @@ export function DiagnosticsPanel({
           aria-label="Export diagnostics"
           onClick={exportRun}
           disabled={isExporting}
-          className="hover:bg-muted flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium disabled:opacity-60"
+          className="agentops-control flex h-9 items-center justify-center gap-2 px-3 text-xs font-medium disabled:opacity-60"
         >
           <Download className="size-3.5" aria-hidden />
           {isExporting ? "Exporting" : "Export"}

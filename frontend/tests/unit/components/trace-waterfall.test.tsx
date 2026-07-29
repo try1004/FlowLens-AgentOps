@@ -74,6 +74,19 @@ describe("TraceWaterfall", () => {
     });
   });
 
+  test("infers a visual duration from the next event when a timestamp is present", () => {
+    const rows = buildTraceRows([
+      { ...items[0]!, duration_ms: null },
+      ...items.slice(1),
+    ]);
+
+    expect(rows[0]).toMatchObject({
+      durationMs: 100,
+      estimatedDuration: true,
+      offsetPercent: 0,
+    });
+  });
+
   test("selects the source timeline event from a trace row", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
@@ -89,7 +102,7 @@ describe("TraceWaterfall", () => {
   test("uses a chronological fallback when trace timing is invalid", () => {
     render(
       <TraceWaterfall
-        items={[{ ...items[0], timestamp: "not-a-timestamp" }]}
+        items={[{ ...items[0]!, timestamp: "not-a-timestamp" }]}
       />,
     );
 

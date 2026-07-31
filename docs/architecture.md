@@ -17,6 +17,10 @@ flowchart TB
         Memory["Memory inject and update"]
         Checkpoint["Checkpoint and rollback"]
     end
+    Runtime --> MCPClient["MCP client + delegated token interceptor"]
+    MCPClient --> AnalyticsMCP["SQLite Analytics MCP\nread-only local demo data"]
+    MCPClient --> InspectorMCP["FlowLens Inspector MCP\nread-only investigation tools"]
+    InspectorMCP --> Gateway
     Runtime --> Journal["RunJournal diagnostic adapters"]
     Journal --> Store["RunEventStore"]
     Store --> Redact["Recursive redaction"]
@@ -74,6 +78,17 @@ the same components with Replay only, enabling a static GitHub Pages build.
 Both sources implement `DiagnosticsSource` and validate responses with the same
 Zod schemas. Replay never polls or calls a model; Connected running runs poll at
 two-second intervals and terminal runs stop polling.
+
+## Dual MCP Boundary
+
+MCP tool schemas may be discovered with a service token that has only
+`agentops.tools.discover`. A real HTTP MCP tool invocation is intercepted by
+the Runtime, which exchanges the current `user_id` and `run_id` for a short
+delegated token. The server validates the token and Scope; FlowLens Inspector
+then forwards the same token to Gateway, where tenant, user, and run ownership
+are verified again. SQLite Analytics uses separate `analytics.*` scopes and a
+SQLite authorizer in addition to SQL allowlisting. Neither service exposes a
+public host port in the Docker development stack.
 
 ## Failure Isolation
 

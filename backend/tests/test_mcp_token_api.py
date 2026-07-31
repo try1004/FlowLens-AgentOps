@@ -133,10 +133,7 @@ def test_runtime_delegation_derives_tenant_and_version_from_user(
     response = client.post(
         "/api/v1/auth/mcp/token",
         data={
-            "grant_type": (
-                "urn:deerflow:params:oauth:"
-                "grant-type:runtime-delegation"
-            ),
+            "grant_type": ("urn:deerflow:params:oauth:grant-type:runtime-delegation"),
             "client_id": "deerflow-runtime",
             "client_secret": "test-client-secret",
             "subject_user_id": str(user.id),
@@ -154,6 +151,30 @@ def test_runtime_delegation_derives_tenant_and_version_from_user(
     assert claims.ver == 7
     assert claims.origin_run_id == "origin-run"
     assert "agentops.diagnostics.read" in claims.scope
+
+
+def test_runtime_delegation_can_issue_sqlite_read_scopes(
+    monkeypatch,
+    rsa_settings,
+):
+    user = User(id=uuid4(), email="user-a@example.com", tenant_id="tenant-a")
+    client = _make_client(monkeypatch, settings=rsa_settings, user=user)
+
+    response = client.post(
+        "/api/v1/auth/mcp/token",
+        data={
+            "grant_type": "urn:deerflow:params:oauth:grant-type:runtime-delegation",
+            "client_id": "deerflow-runtime",
+            "client_secret": "test-client-secret",
+            "subject_user_id": str(user.id),
+            "origin_run_id": "origin-run",
+            "resource": "sqlite-analytics",
+        },
+    )
+
+    assert response.status_code == 200
+    claims = verify_platform_token(response.json()["access_token"], rsa_settings)
+    assert claims.scope == ["analytics.schema.read", "analytics.query.read"]
 
 
 def test_token_endpoint_rejects_wrong_client_secret(

@@ -34,6 +34,14 @@ class TestDatabaseConfig:
         assert c.checkpointer_sqlite_path == c.sqlite_path
         assert c.app_sqlite_path == c.sqlite_path
 
+    def test_sqlite_dir_can_be_overridden_for_an_isolated_runtime(self, monkeypatch, tmp_path):
+        isolated_dir = tmp_path / "flowlens-state" / "data"
+        monkeypatch.setenv("DEER_FLOW_SQLITE_DIR", str(isolated_dir))
+
+        config = DatabaseConfig(backend="sqlite", sqlite_dir=".deer-flow/data")
+
+        assert config.sqlite_path == str(isolated_dir / "deerflow.db")
+
     def test_app_sqlalchemy_url_sqlite(self):
         c = DatabaseConfig(backend="sqlite", sqlite_dir="./data")
         url = c.app_sqlalchemy_url

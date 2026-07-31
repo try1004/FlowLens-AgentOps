@@ -67,16 +67,22 @@ class DatabaseConfig(BaseModel):
     # -- Derived helpers (not user-configured) --
 
     @property
-    def _resolved_sqlite_dir(self) -> str:
-        """Resolve sqlite_dir to an absolute path (relative to CWD)."""
+    def resolved_sqlite_dir(self) -> str:
+        """Resolve the configured SQLite directory to an absolute path.
+
+        ``DEER_FLOW_SQLITE_DIR`` is an explicit runtime-only override for
+        isolated deployments. It keeps a shared config file usable while a
+        Docker acceptance stack needs a clean database location.
+        """
         from pathlib import Path
 
-        return str(Path(self.sqlite_dir).resolve())
+        sqlite_dir = os.getenv("DEER_FLOW_SQLITE_DIR", self.sqlite_dir)
+        return str(Path(sqlite_dir).resolve())
 
     @property
     def sqlite_path(self) -> str:
         """Unified SQLite file path shared by checkpointer and app."""
-        return os.path.join(self._resolved_sqlite_dir, "deerflow.db")
+        return os.path.join(self.resolved_sqlite_dir, "deerflow.db")
 
     # Backward-compatible aliases
     @property

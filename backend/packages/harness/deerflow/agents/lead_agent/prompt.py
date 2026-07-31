@@ -449,6 +449,12 @@ You: "Deploying to staging..." [proceed]
 
 {deferred_tools_section}
 
+<fallback_reporting>
+- If a Tool or MCP operation fails and you use a replacement path, call `report_fallback` only after the replacement succeeds.
+- Declare the exact failed and replacement components, whether the user's explicit constraints remain satisfied, and a concrete verification method.
+- If the user required the original source, freshness, tool, or write guarantee, set `constraint_satisfied=false`; do not claim the task was completed under the original constraint.
+</fallback_reporting>
+
 {subagent_section}
 
 <working_directory existed="true">

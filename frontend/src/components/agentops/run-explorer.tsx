@@ -20,7 +20,28 @@ function runLabel(runId: string): string {
     .join(" ");
 }
 
-function StatusIcon({ status }: { status: RunSummary["status"] }) {
+function hasIncident(run: RunSummary): boolean {
+  return Boolean(run.diagnostic_category && run.diagnostic_category !== "NONE");
+}
+
+function isFailed(run: RunSummary): boolean {
+  return hasIncident(run) || ["error", "timeout", "interrupted"].includes(run.status);
+}
+
+function statusLabel(run: RunSummary): string {
+  if (hasIncident(run)) {
+    return `success with incident: ${run.diagnostic_category}`;
+  }
+  return run.status;
+}
+
+function StatusIcon({ run }: { run: RunSummary }) {
+  if (hasIncident(run)) {
+    return (
+      <XCircle className="size-3.5 text-[var(--agentops-danger)]" aria-hidden />
+    );
+  }
+  const { status } = run;
   if (status === "success") {
     return (
       <CheckCircle2
@@ -64,6 +85,8 @@ export function RunExplorer({
 }) {
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const visibleRuns = runs.filter((run) => {
+    if (statusFilter === "running" && run.status !== "running") return false;
+    if (statusFilter === "error" && !isFailed(run)) return false;
     if (!normalizedSearch) return true;
     return `${run.run_id} ${run.thread_id} ${run.model_name ?? ""}`
       .toLocaleLowerCase()
@@ -143,13 +166,13 @@ export function RunExplorer({
               <button
                 key={run.run_id}
                 type="button"
-                aria-label={`${runLabel(run.run_id)}, ${run.status}`}
+                aria-label={`${runLabel(run.run_id)}, ${statusLabel(run)}`}
                 aria-pressed={selected}
                 onClick={() => onSelect(run)}
                 className="agentops-run-item agentops-focus-ring flex min-h-20 w-full flex-col justify-center px-3 py-2.5 text-left"
               >
                 <span className="flex w-full min-w-0 items-center gap-2">
-                  <StatusIcon status={run.status} />
+                  <StatusIcon run={run} />
                   <span className="truncate text-sm font-medium">
                     {runLabel(run.run_id)}
                   </span>
@@ -161,7 +184,13 @@ export function RunExplorer({
                   {run.run_id}
                 </span>
                 <span className="agentops-muted mt-1 text-[11px]">
-                  Updated {new Date(run.updated_at).toLocaleTimeString()}
+                  {hasIncident(run) ? (
+                    <span className="font-medium text-[var(--agentops-danger)]">
+                      {run.diagnostic_category}
+                    </span>
+                  ) : (
+                    <>Updated {new Date(run.updated_at).toLocaleTimeString()}</>
+                  )}
                 </span>
               </button>
             );

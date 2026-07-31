@@ -4,11 +4,15 @@ import {
   Activity,
   FileSearch,
   ListFilter,
+  Maximize2,
+  Minimize2,
   Radio,
+  RotateCcw,
   Rows3,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { GroupImperativeHandle, Layout } from "react-resizable-panels";
 
 import {
   useAgentOpsRuns,
@@ -17,6 +21,12 @@ import {
 } from "@/core/agentops/hooks";
 import type { RunSummary } from "@/core/agentops/types";
 import type { TimelineItem } from "@/core/agentops/types";
+
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "../ui/resizable";
 
 import { DiagnosticsPanel } from "./diagnostics-panel";
 import { EventDetailSheet } from "./event-detail-sheet";
@@ -27,6 +37,96 @@ import { RunOverview } from "./run-overview";
 import { ErrorState, LoadingState } from "./states";
 import { Timeline } from "./timeline";
 import { TraceWaterfall } from "./trace-waterfall";
+
+type FocusPanel = "trace" | "timeline" | "cause" | null;
+
+type WorkbenchLayouts = {
+  horizontal: Layout;
+  vertical: Layout;
+};
+
+const LAYOUT_STORAGE_KEY = "flowlens.agentops.workbench-layout.v1";
+const DEFAULT_LAYOUTS: WorkbenchLayouts = {
+  horizontal: { runs: 20, diagnostics: 55, cause: 25 },
+  vertical: { trace: 43, timeline: 57 },
+};
+
+function isValidLayout(layout: unknown, keys: string[]): layout is Layout {
+  if (!layout || typeof layout !== "object") return false;
+  const record = layout as Record<string, unknown>;
+  return keys.every(
+    (key) =>
+      typeof record[key] === "number" &&
+      Number.isFinite(record[key]) &&
+      record[key] > 0,
+  );
+}
+
+function readSavedLayouts(): WorkbenchLayouts {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(LAYOUT_STORAGE_KEY) ?? "null",
+    );
+    if (
+      isValidLayout(saved?.horizontal, ["runs", "diagnostics", "cause"]) &&
+      isValidLayout(saved?.vertical, ["trace", "timeline"])
+    ) {
+      return { horizontal: saved.horizontal, vertical: saved.vertical };
+    }
+  } catch {
+    // A stale browser preference should never block diagnostics rendering.
+  }
+  return DEFAULT_LAYOUTS;
+}
+
+function useDesktopWorkbench() {
+  // Keep the initial client render aligned with SSR, then enhance to the
+  // desktop workbench once the viewport is available.
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const updateViewport = () => setIsDesktop(window.innerWidth >= 1100);
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
+
+  return isDesktop;
+}
+
+function FocusButton({
+  panel,
+  active,
+  onClick,
+}: {
+  panel: Exclude<FocusPanel, null>;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const labels = {
+    trace: "Focus trace panel",
+    timeline: "Focus timeline panel",
+    cause: "Focus root cause panel",
+  };
+  const label = labels[panel];
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      onClick={onClick}
+      className="agentops-icon-control agentops-focus-ring hidden size-7 items-center justify-center min-[1100px]:inline-flex"
+    >
+      {active ? (
+        <Minimize2 className="size-3.5" aria-hidden />
+      ) : (
+        <Maximize2 className="size-3.5" aria-hidden />
+      )}
+    </button>
+  );
+}
 
 export function AgentOpsWorkspace({
   initialRunId,
@@ -44,8 +144,13 @@ export function AgentOpsWorkspace({
     "timeline" | "trace" | "cause"
   >("timeline");
   const [runsOpen, setRunsOpen] = useState(false);
-  const status = statusFilter === "all" ? undefined : statusFilter;
-  const runsQuery = useAgentOpsRuns({ status, limit: 50 });
+  const [focusedPanel, setFocusedPanel] = useState<FocusPanel>(null);
+  const isDesktopWorkbench = useDesktopWorkbench();
+  const horizontalGroupRef = useRef<GroupImperativeHandle>(null);
+  const verticalGroupRef = useRef<GroupImperativeHandle>(null);
+  const focusedPanelRef = useRef<FocusPanel>(null);
+  const savedLayoutsRef = useRef<WorkbenchLayouts>(DEFAULT_LAYOUTS);
+  const runsQuery = useAgentOpsRuns({ limit: 50 });
   const runs = useMemo(() => runsQuery.data?.items ?? [], [runsQuery.data]);
 
   useEffect(() => {
@@ -71,6 +176,80 @@ export function AgentOpsWorkspace({
     selected?.status,
   );
 
+  useEffect(() => {
+    const saved = readSavedLayouts();
+    savedLayoutsRef.current = saved;
+    requestAnimationFrame(() => {
+      horizontalGroupRef.current?.setLayout(saved.horizontal);
+      verticalGroupRef.current?.setLayout(saved.vertical);
+    });
+  }, []);
+
+  const saveLayout = useCallback(
+    (axis: keyof WorkbenchLayouts, layout: Layout) => {
+      if (focusedPanelRef.current) return;
+      const next = { ...savedLayoutsRef.current, [axis]: layout };
+      savedLayoutsRef.current = next;
+      try {
+        localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Layout persistence is a convenience, not a requirement for analysis.
+      }
+    },
+    [],
+  );
+
+  const applyFocus = useCallback((panel: FocusPanel) => {
+    focusedPanelRef.current = panel;
+    setFocusedPanel(panel);
+
+    requestAnimationFrame(() => {
+      if (!panel) {
+        horizontalGroupRef.current?.setLayout(
+          savedLayoutsRef.current.horizontal,
+        );
+        verticalGroupRef.current?.setLayout(savedLayoutsRef.current.vertical);
+        return;
+      }
+
+      const horizontal =
+        panel === "cause"
+          ? { runs: 17, diagnostics: 47, cause: 36 }
+          : { runs: 16, diagnostics: 66, cause: 18 };
+      const vertical =
+        panel === "trace"
+          ? { trace: 74, timeline: 26 }
+          : panel === "timeline"
+            ? { trace: 26, timeline: 74 }
+            : savedLayoutsRef.current.vertical;
+
+      horizontalGroupRef.current?.setLayout(horizontal);
+      verticalGroupRef.current?.setLayout(vertical);
+    });
+  }, []);
+
+  const toggleFocus = useCallback(
+    (panel: Exclude<FocusPanel, null>) => {
+      applyFocus(focusedPanelRef.current === panel ? null : panel);
+    },
+    [applyFocus],
+  );
+
+  const resetLayout = useCallback(() => {
+    savedLayoutsRef.current = DEFAULT_LAYOUTS;
+    focusedPanelRef.current = null;
+    setFocusedPanel(null);
+    try {
+      localStorage.removeItem(LAYOUT_STORAGE_KEY);
+    } catch {
+      // Ignore browser storage restrictions and still restore the current view.
+    }
+    requestAnimationFrame(() => {
+      horizontalGroupRef.current?.setLayout(DEFAULT_LAYOUTS.horizontal);
+      verticalGroupRef.current?.setLayout(DEFAULT_LAYOUTS.vertical);
+    });
+  }, []);
+
   return (
     <main className="agentops-shell agentops-canvas h-dvh min-h-[38rem] overflow-hidden p-2 sm:p-3">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1720px] flex-col gap-2.5 sm:gap-3">
@@ -95,6 +274,15 @@ export function AgentOpsWorkspace({
             <Radio className="size-3.5" aria-hidden />
             <span className="capitalize">{mode}</span>
           </div>
+          <button
+            type="button"
+            aria-label="Reset workbench layout"
+            title="Reset workbench layout"
+            onClick={resetLayout}
+            className="agentops-icon-control agentops-focus-ring ml-3 hidden size-7 items-center justify-center min-[1100px]:inline-flex"
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+          </button>
         </header>
 
         <nav
@@ -148,119 +336,313 @@ export function AgentOpsWorkspace({
           </div>
         </nav>
 
-        <div className="agentops-workbench relative grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-hidden min-[1100px]:grid-cols-[minmax(15.5rem,17.5rem)_minmax(31rem,1fr)_minmax(18rem,21rem)] min-[1100px]:gap-3">
-          {runsOpen ? (
-            <button
-              type="button"
-              aria-label="Dismiss run explorer"
-              onClick={() => setRunsOpen(false)}
-              className="fixed inset-0 z-30 bg-black/20 min-[1100px]:hidden"
-            />
-          ) : null}
-          <div
-            role={runsOpen ? "dialog" : undefined}
-            aria-modal={runsOpen ? true : undefined}
-            aria-label={runsOpen ? "Run Explorer drawer" : undefined}
-            className={`${runsOpen ? "fixed inset-y-0 left-0 z-40 block w-[calc(100vw-2rem)] max-w-sm shadow-xl" : "hidden"} min-[1100px]:static min-[1100px]:z-auto min-[1100px]:block min-[1100px]:w-auto min-[1100px]:max-w-none min-[1100px]:shadow-none`}
-          >
-            <RunExplorer
-              runs={runs}
-              selectedRunId={selected?.run_id}
-              search={search}
-              statusFilter={statusFilter}
-              isLoading={runsQuery.isLoading}
-              error={runsQuery.error}
-              onSearchChange={setSearch}
-              onStatusFilterChange={setStatusFilter}
-              onClose={() => setRunsOpen(false)}
-              onSelect={(run) => {
-                setSelected(run);
-                setRunsOpen(false);
-              }}
-            />
-          </div>
-
-          <section
-            className={`${compactView === "cause" ? "hidden" : "flex"} agentops-panel min-h-0 min-w-0 flex-col overflow-hidden min-[1100px]:flex`}
-            aria-label="Run diagnostics"
-          >
-            <RunOverview run={selected} mode={mode} />
-            {diagnosticsQuery.isLoading || timelineQuery.isLoading ? (
-              <LoadingState label="Loading diagnostics" />
-            ) : null}
-            {diagnosticsQuery.error ? (
-              <ErrorState label={diagnosticsQuery.error.message} />
-            ) : null}
-            {timelineQuery.error ? (
-              <ErrorState label={timelineQuery.error.message} />
-            ) : null}
-            {diagnosticsQuery.data && timelineQuery.data ? (
-              <>
-                <MetricsStrip
-                  metrics={diagnosticsQuery.data.metrics}
-                  timeline={diagnosticsQuery.data.timeline}
+        <div className="agentops-workbench relative min-h-0 flex-1 overflow-hidden">
+          {isDesktopWorkbench ? (
+            <ResizablePanelGroup
+              id="agentops-horizontal-layout"
+              orientation="horizontal"
+              groupRef={horizontalGroupRef}
+              defaultLayout={DEFAULT_LAYOUTS.horizontal}
+              onLayoutChanged={(layout) => saveLayout("horizontal", layout)}
+              resizeTargetMinimumSize={{ coarse: 28, fine: 14 }}
+              className="hidden h-full min-[1100px]:flex"
+            >
+              <ResizablePanel id="runs" defaultSize="20%" minSize="15%">
+                <RunExplorer
+                  runs={runs}
+                  selectedRunId={selected?.run_id}
+                  search={search}
+                  statusFilter={statusFilter}
+                  isLoading={runsQuery.isLoading}
+                  error={runsQuery.error}
+                  onSearchChange={setSearch}
+                  onStatusFilterChange={setStatusFilter}
+                  onClose={() => setRunsOpen(false)}
+                  onSelect={setSelected}
                 />
-                <div
-                  className={`${compactView === "trace" ? "block" : "hidden"} agentops-divider shrink-0 border-b min-[1100px]:block`}
-                >
-                  <div className="overflow-x-auto">
-                    <TraceWaterfall
-                      items={timelineQuery.data.items}
-                      selectedSeq={selectedEvent?.seq}
-                      onSelect={setSelectedEvent}
-                    />
-                  </div>
-                </div>
-                <div
-                  className={`${compactView === "timeline" ? "flex" : "hidden"} min-h-0 flex-1 flex-col min-[1100px]:flex`}
-                >
-                  <div className="agentops-divider flex items-center border-b px-5 py-3.5">
-                    <h3 className="text-sm font-semibold">
-                      Execution Timeline
-                    </h3>
-                    <span className="agentops-muted ml-auto text-xs tabular-nums">
-                      {timelineQuery.data.items.length} events
-                    </span>
-                  </div>
-                  <PhaseFilter value={phaseFilter} onChange={setPhaseFilter} />
-                  <div className="min-h-0 flex-1 overflow-auto">
-                    <Timeline
-                      items={timelineQuery.data.items}
-                      onSelect={setSelectedEvent}
-                    />
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </section>
-
-          <div
-            className={`${compactView === "cause" ? "block" : "hidden"} min-h-0 min-[1100px]:block`}
-          >
-            {diagnosticsQuery.data && selected ? (
-              <DiagnosticsPanel
-                failure={diagnosticsQuery.data.failure_attribution}
-                threadId={selected.thread_id}
-                runId={selected.run_id}
-                onEvidenceSelect={(seq) => {
-                  setSelectedEvent(
-                    diagnosticsQuery.data.timeline.find(
-                      (item) => item.seq === seq,
-                    ) ?? null,
-                  );
-                }}
+              </ResizablePanel>
+              <ResizableHandle
+                aria-label="Resize run explorer"
+                title="Drag to resize. Double-click to reset layout."
+                onDoubleClick={resetLayout}
+                className="agentops-resize-handle"
               />
-            ) : (
-              <aside
-                className="agentops-panel h-full min-h-72 p-5"
-                aria-label="Root Cause"
+              <ResizablePanel id="diagnostics" defaultSize="55%" minSize="37%">
+                <section
+                  className="agentops-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
+                  aria-label="Run diagnostics"
+                >
+                  <RunOverview
+                    run={selected}
+                    mode={mode}
+                    incidentCause={
+                      diagnosticsQuery.data?.failure_attribution.primary_cause ===
+                      "NONE"
+                        ? undefined
+                        : diagnosticsQuery.data?.failure_attribution.primary_cause
+                    }
+                  />
+                  {diagnosticsQuery.isLoading || timelineQuery.isLoading ? (
+                    <LoadingState label="Loading diagnostics" />
+                  ) : null}
+                  {diagnosticsQuery.error ? (
+                    <ErrorState label={diagnosticsQuery.error.message} />
+                  ) : null}
+                  {timelineQuery.error ? (
+                    <ErrorState label={timelineQuery.error.message} />
+                  ) : null}
+                  {diagnosticsQuery.data && timelineQuery.data ? (
+                    <>
+                      <MetricsStrip
+                        metrics={diagnosticsQuery.data.metrics}
+                        timeline={diagnosticsQuery.data.timeline}
+                      />
+                      <ResizablePanelGroup
+                        id="agentops-vertical-layout"
+                        orientation="vertical"
+                        groupRef={verticalGroupRef}
+                        defaultLayout={DEFAULT_LAYOUTS.vertical}
+                        onLayoutChanged={(layout) =>
+                          saveLayout("vertical", layout)
+                        }
+                        resizeTargetMinimumSize={{ coarse: 44, fine: 30 }}
+                        className="min-h-0 flex-1"
+                      >
+                        <ResizablePanel
+                          id="trace"
+                          defaultSize="43%"
+                          minSize="22%"
+                        >
+                          <div
+                            role="region"
+                            aria-label="Trace events"
+                            className="h-full overflow-auto"
+                          >
+                            <TraceWaterfall
+                              items={timelineQuery.data.items}
+                              selectedSeq={selectedEvent?.seq}
+                              onSelect={setSelectedEvent}
+                              actions={
+                                <FocusButton
+                                  panel="trace"
+                                  active={focusedPanel === "trace"}
+                                  onClick={() => toggleFocus("trace")}
+                                />
+                              }
+                            />
+                          </div>
+                        </ResizablePanel>
+                        <ResizableHandle
+                          aria-label="Resize trace and timeline panels"
+                          title="Drag to resize. Double-click to reset layout."
+                          onDoubleClick={resetLayout}
+                          className="agentops-resize-handle agentops-vertical-resize-handle"
+                        />
+                        <ResizablePanel
+                          id="timeline"
+                          defaultSize="57%"
+                          minSize="22%"
+                        >
+                          <div className="flex h-full min-h-0 flex-col">
+                            <div className="agentops-divider flex items-center border-b px-5 py-3.5">
+                              <h3 className="text-sm font-semibold">
+                                Execution Timeline
+                              </h3>
+                              <span className="agentops-muted ml-auto text-xs tabular-nums">
+                                {timelineQuery.data.items.length} events
+                              </span>
+                              <FocusButton
+                                panel="timeline"
+                                active={focusedPanel === "timeline"}
+                                onClick={() => toggleFocus("timeline")}
+                              />
+                            </div>
+                            <PhaseFilter
+                              value={phaseFilter}
+                              onChange={setPhaseFilter}
+                            />
+                            <div className="min-h-0 flex-1 overflow-auto">
+                              <Timeline
+                                items={timelineQuery.data.items}
+                                onSelect={setSelectedEvent}
+                              />
+                            </div>
+                          </div>
+                        </ResizablePanel>
+                      </ResizablePanelGroup>
+                    </>
+                  ) : null}
+                </section>
+              </ResizablePanel>
+              <ResizableHandle
+                aria-label="Resize root cause panel"
+                title="Drag to resize. Double-click to reset layout."
+                onDoubleClick={resetLayout}
+                className="agentops-resize-handle"
+              />
+              <ResizablePanel id="cause" defaultSize="25%" minSize="18%">
+                {diagnosticsQuery.data && selected ? (
+                  <DiagnosticsPanel
+                    failure={diagnosticsQuery.data.failure_attribution}
+                    threadId={selected.thread_id}
+                    runId={selected.run_id}
+                    headerAction={
+                      <FocusButton
+                        panel="cause"
+                        active={focusedPanel === "cause"}
+                        onClick={() => toggleFocus("cause")}
+                      />
+                    }
+                    onEvidenceSelect={(seq) => {
+                      setSelectedEvent(
+                        diagnosticsQuery.data.timeline.find(
+                          (item) => item.seq === seq,
+                        ) ?? null,
+                      );
+                    }}
+                  />
+                ) : (
+                  <aside
+                    className="agentops-panel h-full min-h-72 p-5"
+                    aria-label="Root Cause"
+                  >
+                    <p className="text-sm">
+                      Select a run to inspect deterministic attribution.
+                    </p>
+                  </aside>
+                )}
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          ) : null}
+
+          {!isDesktopWorkbench ? (
+            <div className="grid h-full min-h-0 grid-cols-1 gap-2.5">
+              {runsOpen ? (
+                <button
+                  type="button"
+                  aria-label="Dismiss run explorer"
+                  onClick={() => setRunsOpen(false)}
+                  className="fixed inset-0 z-30 bg-black/20 min-[1100px]:hidden"
+                />
+              ) : null}
+              <div
+                role={runsOpen ? "dialog" : undefined}
+                aria-modal={runsOpen ? true : undefined}
+                aria-label={runsOpen ? "Run Explorer drawer" : undefined}
+                className={`${runsOpen ? "fixed inset-y-0 left-0 z-40 block w-[calc(100vw-2rem)] max-w-sm shadow-xl" : "hidden"} min-[1100px]:static min-[1100px]:z-auto min-[1100px]:block min-[1100px]:w-auto min-[1100px]:max-w-none min-[1100px]:shadow-none`}
               >
-                <p className="text-sm">
-                  Select a run to inspect deterministic attribution.
-                </p>
-              </aside>
-            )}
-          </div>
+                <RunExplorer
+                  runs={runs}
+                  selectedRunId={selected?.run_id}
+                  search={search}
+                  statusFilter={statusFilter}
+                  isLoading={runsQuery.isLoading}
+                  error={runsQuery.error}
+                  onSearchChange={setSearch}
+                  onStatusFilterChange={setStatusFilter}
+                  onClose={() => setRunsOpen(false)}
+                  onSelect={(run) => {
+                    setSelected(run);
+                    setRunsOpen(false);
+                  }}
+                />
+              </div>
+
+              <section
+                className={`${compactView === "cause" ? "hidden" : "flex"} agentops-panel min-h-0 min-w-0 flex-col overflow-hidden min-[1100px]:flex`}
+                aria-label="Run diagnostics"
+              >
+                <RunOverview
+                  run={selected}
+                  mode={mode}
+                  incidentCause={
+                    diagnosticsQuery.data?.failure_attribution.primary_cause ===
+                    "NONE"
+                      ? undefined
+                      : diagnosticsQuery.data?.failure_attribution.primary_cause
+                  }
+                />
+                {diagnosticsQuery.isLoading || timelineQuery.isLoading ? (
+                  <LoadingState label="Loading diagnostics" />
+                ) : null}
+                {diagnosticsQuery.error ? (
+                  <ErrorState label={diagnosticsQuery.error.message} />
+                ) : null}
+                {timelineQuery.error ? (
+                  <ErrorState label={timelineQuery.error.message} />
+                ) : null}
+                {diagnosticsQuery.data && timelineQuery.data ? (
+                  <>
+                    <MetricsStrip
+                      metrics={diagnosticsQuery.data.metrics}
+                      timeline={diagnosticsQuery.data.timeline}
+                    />
+                    <div
+                      role="region"
+                      aria-label="Trace events"
+                      className={`${compactView === "trace" ? "block" : "hidden"} agentops-divider max-h-[min(52vh,34rem)] shrink-0 overflow-x-auto overflow-y-auto border-b min-[1100px]:block`}
+                    >
+                      <TraceWaterfall
+                        items={timelineQuery.data.items}
+                        selectedSeq={selectedEvent?.seq}
+                        onSelect={setSelectedEvent}
+                      />
+                    </div>
+                    <div
+                      className={`${compactView === "timeline" ? "flex" : "hidden"} min-h-0 flex-1 flex-col min-[1100px]:flex`}
+                    >
+                      <div className="agentops-divider flex items-center border-b px-5 py-3.5">
+                        <h3 className="text-sm font-semibold">
+                          Execution Timeline
+                        </h3>
+                        <span className="agentops-muted ml-auto text-xs tabular-nums">
+                          {timelineQuery.data.items.length} events
+                        </span>
+                      </div>
+                      <PhaseFilter
+                        value={phaseFilter}
+                        onChange={setPhaseFilter}
+                      />
+                      <div className="min-h-0 flex-1 overflow-auto">
+                        <Timeline
+                          items={timelineQuery.data.items}
+                          onSelect={setSelectedEvent}
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </section>
+
+              <div
+                className={`${compactView === "cause" ? "block" : "hidden"} min-h-0 min-[1100px]:block`}
+              >
+                {diagnosticsQuery.data && selected ? (
+                  <DiagnosticsPanel
+                    failure={diagnosticsQuery.data.failure_attribution}
+                    threadId={selected.thread_id}
+                    runId={selected.run_id}
+                    onEvidenceSelect={(seq) => {
+                      setSelectedEvent(
+                        diagnosticsQuery.data.timeline.find(
+                          (item) => item.seq === seq,
+                        ) ?? null,
+                      );
+                    }}
+                  />
+                ) : (
+                  <aside
+                    className="agentops-panel h-full min-h-72 p-5"
+                    aria-label="Root Cause"
+                  >
+                    <p className="text-sm">
+                      Select a run to inspect deterministic attribution.
+                    </p>
+                  </aside>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
       <EventDetailSheet

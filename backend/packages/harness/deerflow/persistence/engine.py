@@ -175,7 +175,7 @@ async def init_engine_from_config(config) -> None:
         url=config.app_sqlalchemy_url,
         echo=config.echo_sql,
         pool_size=config.pool_size,
-        sqlite_dir=config.sqlite_dir if config.backend == "sqlite" else "",
+        sqlite_dir=config.resolved_sqlite_dir if config.backend == "sqlite" else "",
     )
 
 

@@ -13,6 +13,7 @@ from deerflow.config.extensions_config import ExtensionsConfig, McpOAuthConfig
 from deerflow.runtime.diagnostics.emitter import DiagnosticRecorder, find_diagnostic_recorder
 
 logger = logging.getLogger(__name__)
+RUNTIME_DELEGATION_GRANT = "urn:deerflow:params:oauth:grant-type:runtime-delegation"
 
 
 def _record_oauth_event(
@@ -83,10 +84,23 @@ class OAuthTokenManager:
         server_name: str,
         *,
         recorder: DiagnosticRecorder | None = None,
+        runtime: Any | None = None,
+        for_discovery: bool = False,
     ) -> str | None:
         oauth = self._oauth_by_server.get(server_name)
         if not oauth:
             return None
+
+        grant_type = oauth.discovery_grant_type if for_discovery and oauth.discovery_grant_type else oauth.grant_type
+        if grant_type == RUNTIME_DELEGATION_GRANT:
+            fresh = await self._fetch_token(
+                server_name,
+                oauth,
+                grant_type=grant_type,
+                runtime=runtime,
+                recorder=recorder,
+            )
+            return f"{fresh.token_type} {fresh.access_token}"
 
         token = self._tokens.get(server_name)
         if token and not self._is_expiring(token, oauth):
@@ -98,7 +112,12 @@ class OAuthTokenManager:
             if token and not self._is_expiring(token, oauth):
                 return f"{token.token_type} {token.access_token}"
 
-            fresh = await self._fetch_token(server_name, oauth, recorder=recorder)
+            fresh = await self._fetch_token(
+                server_name,
+                oauth,
+                grant_type=grant_type,
+                recorder=recorder,
+            )
             self._tokens[server_name] = fresh
             logger.info(f"Refreshed OAuth access token for MCP server: {server_name}")
             return f"{fresh.token_type} {fresh.access_token}"
@@ -113,6 +132,8 @@ class OAuthTokenManager:
         server_name: str,
         oauth: McpOAuthConfig,
         *,
+        grant_type: str,
+        runtime: Any | None = None,
         recorder: DiagnosticRecorder | None = None,
     ) -> _OAuthToken:
         started_at = time.monotonic()
@@ -121,18 +142,22 @@ class OAuthTokenManager:
             recorder,
             "mcp.oauth.refresh",
             server_name=server_name,
-            grant_type=oauth.grant_type,
+            grant_type=grant_type,
             status="running",
             span_id=span_id,
         )
         try:
-            token = await self._fetch_token_unobserved(oauth)
+            token = await self._fetch_token_unobserved(
+                oauth,
+                grant_type=grant_type,
+                runtime=runtime,
+            )
         except Exception as exc:
             _record_oauth_event(
                 recorder,
                 "mcp.oauth.error",
                 server_name=server_name,
-                grant_type=oauth.grant_type,
+                grant_type=grant_type,
                 status="error",
                 span_id=span_id,
                 duration_ms=int((time.monotonic() - started_at) * 1000),
@@ -143,18 +168,24 @@ class OAuthTokenManager:
             recorder,
             "mcp.oauth.refresh",
             server_name=server_name,
-            grant_type=oauth.grant_type,
+            grant_type=grant_type,
             status="success",
             span_id=span_id,
             duration_ms=int((time.monotonic() - started_at) * 1000),
         )
         return token
 
-    async def _fetch_token_unobserved(self, oauth: McpOAuthConfig) -> _OAuthToken:
+    async def _fetch_token_unobserved(
+        self,
+        oauth: McpOAuthConfig,
+        *,
+        grant_type: str,
+        runtime: Any | None = None,
+    ) -> _OAuthToken:
         import httpx  # pyright: ignore[reportMissingImports]
 
         data: dict[str, str] = {
-            "grant_type": oauth.grant_type,
+            "grant_type": grant_type,
             **oauth.extra_token_params,
         }
 
@@ -163,12 +194,12 @@ class OAuthTokenManager:
         if oauth.audience:
             data["audience"] = oauth.audience
 
-        if oauth.grant_type == "client_credentials":
+        if grant_type == "client_credentials":
             if not oauth.client_id or not oauth.client_secret:
                 raise ValueError("OAuth client_credentials requires client_id and client_secret")
             data["client_id"] = oauth.client_id
             data["client_secret"] = oauth.client_secret
-        elif oauth.grant_type == "refresh_token":
+        elif grant_type == "refresh_token":
             if not oauth.refresh_token:
                 raise ValueError("OAuth refresh_token grant requires refresh_token")
             data["refresh_token"] = oauth.refresh_token
@@ -176,8 +207,26 @@ class OAuthTokenManager:
                 data["client_id"] = oauth.client_id
             if oauth.client_secret:
                 data["client_secret"] = oauth.client_secret
+        elif grant_type == RUNTIME_DELEGATION_GRANT:
+            if not oauth.client_id or not oauth.client_secret:
+                raise ValueError("Runtime delegation requires client_id and client_secret")
+            context = getattr(runtime, "context", None)
+            if not isinstance(context, dict):
+                raise ValueError("Runtime delegation requires an MCP tool runtime")
+            user_id = context.get("user_id")
+            run_id = context.get("run_id")
+            if not user_id or not run_id:
+                raise ValueError("Runtime delegation requires user_id and run_id")
+            data.update(
+                {
+                    "client_id": oauth.client_id,
+                    "client_secret": oauth.client_secret,
+                    "subject_user_id": str(user_id),
+                    "origin_run_id": str(run_id),
+                }
+            )
         else:
-            raise ValueError(f"Unsupported OAuth grant type: {oauth.grant_type}")
+            raise ValueError(f"Unsupported OAuth grant type: {grant_type}")
 
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.post(oauth.token_url, data=data)
@@ -208,7 +257,11 @@ def build_oauth_tool_interceptor(extensions_config: ExtensionsConfig) -> Any | N
 
     async def oauth_interceptor(request: Any, handler: Any) -> Any:
         recorder = find_diagnostic_recorder(getattr(request, "runtime", None))
-        header = await token_manager.get_authorization_header(request.server_name, recorder=recorder)
+        header = await token_manager.get_authorization_header(
+            request.server_name,
+            recorder=recorder,
+            runtime=getattr(request, "runtime", None),
+        )
         if not header:
             return await handler(request)
 
@@ -227,6 +280,12 @@ async def get_initial_oauth_headers(extensions_config: ExtensionsConfig) -> dict
 
     headers: dict[str, str] = {}
     for server_name in token_manager.oauth_server_names():
-        headers[server_name] = await token_manager.get_authorization_header(server_name) or ""
+        headers[server_name] = (
+            await token_manager.get_authorization_header(
+                server_name,
+                for_discovery=True,
+            )
+            or ""
+        )
 
     return {name: value for name, value in headers.items() if value}

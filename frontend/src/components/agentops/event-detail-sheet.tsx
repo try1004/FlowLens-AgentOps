@@ -1,4 +1,5 @@
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { TimelineItem } from "@/core/agentops/types";
 
@@ -15,6 +16,12 @@ export function EventDetailSheet({
   item: TimelineItem | null;
   onClose: () => void;
 }) {
+  const [metadataOpen, setMetadataOpen] = useState(false);
+
+  useEffect(() => {
+    setMetadataOpen(false);
+  }, [item?.seq]);
+
   if (!item) return null;
   return (
     <div
@@ -72,22 +79,44 @@ export function EventDetailSheet({
           </div>
 
           <div>
-            <h3 className="agentops-eyebrow">Safe metadata</h3>
-            <dl className="agentops-divider mt-2 divide-y border-y">
-              {Object.entries(item.metadata).map(([key, value]) => (
-                <div
-                  key={key}
-                  className="grid grid-cols-[8rem_1fr] gap-3 py-2.5"
-                >
-                  <dt className="agentops-muted font-mono text-xs break-all">
-                    {key}
-                  </dt>
-                  <dd className="font-mono text-xs break-all">
-                    {metadataValue(value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <button
+              type="button"
+              aria-expanded={metadataOpen}
+              aria-controls={`safe-metadata-${item.seq}`}
+              onClick={() => setMetadataOpen((open) => !open)}
+              className="agentops-focus-ring flex w-full items-center gap-2 text-left"
+            >
+              <span className="agentops-eyebrow">Safe metadata</span>
+              <span className="agentops-muted text-xs">
+                {Object.keys(item.metadata).length} fields
+              </span>
+              <ChevronDown
+                className={`agentops-muted ml-auto size-3.5 transition-transform ${
+                  metadataOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden
+              />
+            </button>
+            {metadataOpen ? (
+              <dl
+                id={`safe-metadata-${item.seq}`}
+                className="agentops-divider mt-2 divide-y border-y"
+              >
+                {Object.entries(item.metadata).map(([key, value]) => (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[8rem_1fr] gap-3 py-2.5"
+                  >
+                    <dt className="agentops-muted font-mono text-xs break-all">
+                      {key}
+                    </dt>
+                    <dd className="font-mono text-xs break-all">
+                      {metadataValue(value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
           </div>
         </div>
       </section>

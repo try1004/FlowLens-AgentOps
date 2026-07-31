@@ -24,6 +24,10 @@ AGENTOPS_READ_SCOPES: tuple[str, ...] = (
     "agentops.diagnostics.read",
     "agentops.runs.compare",
 )
+SQLITE_ANALYTICS_READ_SCOPES: tuple[str, ...] = (
+    "analytics.schema.read",
+    "analytics.query.read",
+)
 _TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
@@ -80,11 +84,7 @@ class PlatformTokenSettings:
             )
 
         return cls(
-            private_key_pem=(
-                _read_key_file(private_path)
-                if private_path
-                else None
-            ),
+            private_key_pem=(_read_key_file(private_path) if private_path else None),
             public_key_pem=_read_key_file(public_path),
             kid=os.getenv(
                 "FLOWLENS_MCP_JWT_KID",
@@ -165,12 +165,13 @@ class PlatformTokenIssuer:
         tenant_id: str,
         token_version: int,
         origin_run_id: str,
+        scopes: tuple[str, ...] = AGENTOPS_READ_SCOPES,
     ) -> str:
         """Issue a user-bound token for read-only AgentOps inspection."""
         return self._issue(
             subject=user_id,
             tenant_id=tenant_id,
-            scopes=list(AGENTOPS_READ_SCOPES),
+            scopes=list(scopes),
             origin_run_id=origin_run_id,
             token_version=token_version,
         )
@@ -195,8 +196,7 @@ class PlatformTokenIssuer:
             "azp": self._settings.client_id,
             "jti": str(uuid.uuid4()),
             "iat": now,
-            "exp": now
-            + timedelta(seconds=self._settings.token_ttl_seconds),
+            "exp": now + timedelta(seconds=self._settings.token_ttl_seconds),
             "ver": token_version,
         }
         return jwt.encode(
@@ -207,13 +207,9 @@ class PlatformTokenIssuer:
         )
 
 
-def ensure_platform_tokens_configured_if_enabled(
-) -> PlatformTokenSettings | None:
+def ensure_platform_tokens_configured_if_enabled() -> PlatformTokenSettings | None:
     """Validate key material at startup when FlowLens MCP is enabled."""
-    enabled = (
-        os.getenv("FLOWLENS_MCP_ENABLED", "").strip().lower()
-        in _TRUTHY_VALUES
-    )
+    enabled = os.getenv("FLOWLENS_MCP_ENABLED", "").strip().lower() in _TRUTHY_VALUES
     if not enabled:
         return None
     return PlatformTokenSettings.from_env()

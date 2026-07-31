@@ -90,6 +90,64 @@
   border-color: var(--agentops-border);
 }
 
+.agentops-icon-control {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--agentops-muted);
+  transition:
+    background-color var(--agentops-motion),
+    border-color var(--agentops-motion),
+    color var(--agentops-motion);
+}
+
+.agentops-icon-control:hover,
+.agentops-icon-control[aria-pressed="true"] {
+  border-color: var(--agentops-border);
+  background: var(--agentops-surface-muted);
+  color: var(--agentops-accent-ink);
+}
+
+.agentops-resize-handle {
+  z-index: 1;
+  min-width: 10px;
+  min-height: 10px;
+  background: transparent;
+  transition: background-color var(--agentops-motion);
+}
+
+.agentops-resize-handle::after {
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color var(--agentops-motion);
+}
+
+.agentops-resize-handle:hover::after,
+.agentops-resize-handle:focus-visible::after {
+  background: var(--agentops-accent);
+}
+
+.agentops-vertical-resize-handle {
+  min-height: 14px;
+  height: 14px !important;
+  width: 100% !important;
+  cursor: row-resize;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.agentops-vertical-resize-handle::after {
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  width: auto;
+  height: 1px;
+  transform: translateY(-50%);
+  background: var(--agentops-border);
+  pointer-events: none;
+}
+
 .agentops-muted {
   color: var(--agentops-muted);
 }

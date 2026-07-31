@@ -81,6 +81,7 @@ export const runSummarySchema = z
     total_tokens: z.number().int().nonnegative(),
     llm_call_count: z.number().int().nonnegative(),
     message_count: z.number().int().nonnegative(),
+    diagnostic_category: z.string().nullable().optional(),
   })
   .strict();
 

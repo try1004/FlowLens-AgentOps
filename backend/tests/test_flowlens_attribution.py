@@ -26,6 +26,72 @@ def test_successful_run_has_no_failure():
     assert result["evidence"] == []
 
 
+def test_successful_run_with_mcp_tool_error_keeps_the_mcp_incident_as_root_cause():
+    timeline = [
+        _item(
+            6,
+            "mcp",
+            "mcp.tool.error",
+            summary="SQLite Analytics MCP rejected the tool call: ValueError",
+        )
+    ]
+
+    result = attribute_failure(_record(status="success", error=None), timeline)
+
+    assert result["primary_cause"] == "MCP_TOOL_ERROR"
+    assert result["evidence"][0]["seq"] == 6
+
+
+def test_verified_constraint_satisfying_fallback_clears_mcp_root_cause():
+    timeline = [
+        _item(6, "mcp", "mcp.tool.error", summary="SQLite MCP failed", metadata={"server_name": "sqlite_analytics", "tool_name": "schema_overview"}),
+        _item(7, "tool", "tool.end", status="success", summary="Read snapshot", metadata={"tool_name": "analytics_snapshot"}),
+        _item(
+            8,
+            "runtime",
+            "runtime.fallback.declared",
+            status="success",
+            summary="Verified analytics fallback",
+            metadata={
+                "failed_component": "sqlite_analytics.schema_overview",
+                "fallback_component": "analytics_snapshot",
+                "constraint_satisfied": True,
+                "result_verified": True,
+                "verification": "Snapshot version matched the requested dataset.",
+            },
+        ),
+    ]
+
+    result = attribute_failure(_record(status="success", error=None), timeline)
+
+    assert result["primary_cause"] == "NONE"
+
+
+def test_constraint_violating_fallback_does_not_clear_mcp_root_cause():
+    timeline = [
+        _item(6, "mcp", "mcp.tool.error", summary="SQLite MCP failed", metadata={"server_name": "sqlite_analytics", "tool_name": "schema_overview"}),
+        _item(7, "tool", "tool.end", status="success", summary="Read snapshot", metadata={"tool_name": "analytics_snapshot"}),
+        _item(
+            8,
+            "runtime",
+            "runtime.fallback.declared",
+            status="success",
+            summary="Fallback cannot satisfy the request",
+            metadata={
+                "failed_component": "sqlite_analytics.schema_overview",
+                "fallback_component": "analytics_snapshot",
+                "constraint_satisfied": False,
+                "result_verified": True,
+                "verification": "Snapshot version matched the requested dataset.",
+            },
+        ),
+    ]
+
+    result = attribute_failure(_record(status="success", error=None), timeline)
+
+    assert result["primary_cause"] == "MCP_TOOL_ERROR"
+
+
 def test_rollback_takes_priority_over_tool_error():
     timeline = [_item(2, "tool", "tool.error", summary="bash failed")]
 

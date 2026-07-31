@@ -6,7 +6,12 @@ import asyncio
 from typing import Any
 
 from deerflow.config.extensions_config import ExtensionsConfig
-from deerflow.mcp.oauth import OAuthTokenManager, build_oauth_tool_interceptor, get_initial_oauth_headers
+from deerflow.mcp.oauth import (
+    RUNTIME_DELEGATION_GRANT,
+    OAuthTokenManager,
+    build_oauth_tool_interceptor,
+    get_initial_oauth_headers,
+)
 
 
 class _MockResponse:
@@ -189,3 +194,55 @@ def test_get_initial_oauth_headers(monkeypatch):
 
     assert headers == {"secure-http": "Bearer token-initial"}
     assert len(post_calls) == 1
+
+
+def test_runtime_delegation_binds_the_token_to_one_user_and_run(monkeypatch):
+    post_calls: list[dict[str, Any]] = []
+
+    def _client_factory(*args, **kwargs):
+        return _MockAsyncClient(
+            payload={"access_token": "delegated-token", "expires_in": 300},
+            post_calls=post_calls,
+            **kwargs,
+        )
+
+    monkeypatch.setattr("httpx.AsyncClient", _client_factory)
+    config = ExtensionsConfig.model_validate(
+        {
+            "mcpServers": {
+                "flowlens-inspector": {
+                    "enabled": True,
+                    "type": "http",
+                    "url": "http://flowlens-inspector:8012/mcp",
+                    "oauth": {
+                        "enabled": True,
+                        "token_url": "http://gateway:8000/api/v1/auth/mcp/token",
+                        "grant_type": RUNTIME_DELEGATION_GRANT,
+                        "client_id": "runtime",
+                        "client_secret": "runtime-secret",
+                    },
+                }
+            }
+        }
+    )
+    runtime = type(
+        "Runtime",
+        (),
+        {"context": {"user_id": "user-a", "run_id": "run-a"}},
+    )()
+
+    header = asyncio.run(
+        OAuthTokenManager.from_extensions_config(config).get_authorization_header(
+            "flowlens-inspector",
+            runtime=runtime,
+        )
+    )
+
+    assert header == "Bearer delegated-token"
+    assert post_calls[0]["data"] == {
+        "grant_type": RUNTIME_DELEGATION_GRANT,
+        "client_id": "runtime",
+        "client_secret": "runtime-secret",
+        "subject_user_id": "user-a",
+        "origin_run_id": "run-a",
+    }

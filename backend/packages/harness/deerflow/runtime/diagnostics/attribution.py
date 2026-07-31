@@ -41,6 +41,67 @@ def _find(timeline: list[dict[str, Any]], predicate) -> dict[str, Any] | None:
     return next((item for item in timeline if predicate(item)), None)
 
 
+def _component_name(item: dict[str, Any]) -> str:
+    """Return the normalized component identity used by fallback declarations."""
+
+    component = str(item.get("component") or "").strip()
+    if component and component not in {"mcp", "tool", "runtime"}:
+        return component
+
+    metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+    if item.get("phase") == "mcp":
+        server_name = str(metadata.get("server_name") or "mcp")
+        tool_name = metadata.get("tool_name")
+        return f"{server_name}.{tool_name}" if tool_name else server_name
+    if item.get("phase") == "tool":
+        return str(metadata.get("tool_name") or "tool")
+    return component
+
+
+def _has_verified_fallback(timeline: list[dict[str, Any]], error_index: int) -> bool:
+    """Require an explicit declaration tied to a successful fallback tool."""
+
+    error = timeline[error_index]
+    failed_component = _component_name(error)
+    for declaration_index, declaration in enumerate(timeline[error_index + 1 :], start=error_index + 1):
+        if declaration.get("event_type") != "runtime.fallback.declared":
+            continue
+        metadata = declaration.get("metadata") if isinstance(declaration.get("metadata"), dict) else {}
+        if metadata.get("failed_component") != failed_component:
+            continue
+        if metadata.get("constraint_satisfied") is not True or metadata.get("result_verified") is not True:
+            continue
+        fallback_component = str(metadata.get("fallback_component") or "").strip()
+        verification = str(metadata.get("verification") or "").strip()
+        if not fallback_component or not verification:
+            continue
+        if any(
+            item.get("status") == "success" and _component_name(item) == fallback_component
+            for item in timeline[error_index + 1 : declaration_index]
+        ):
+            return True
+    return False
+
+
+def _find_actionable_error(timeline: list[dict[str, Any]], predicate) -> dict[str, Any] | None:
+    """Ignore retried errors and explicitly verified, constraint-safe fallbacks."""
+
+    for index, item in enumerate(timeline):
+        if not predicate(item):
+            continue
+        phase = item.get("phase")
+        component = item.get("component")
+        retried = any(
+            later.get("phase") == phase
+            and later.get("component") == component
+            and later.get("status") == "success"
+            for later in timeline[index + 1 :]
+        )
+        if not retried and not _has_verified_fallback(timeline, index):
+            return item
+    return None
+
+
 def _contains(item: dict[str, Any], *needles: str) -> bool:
     haystack = " ".join(
         (
@@ -80,9 +141,6 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
     """Classify primary and contributing causes using deterministic rules."""
 
     status = _status(record)
-    if status == "success":
-        return _response([_match("NONE", "runtime", 1.0, "Run completed successfully.", [], "No action required.")])
-
     matches: list[CauseMatch] = []
     abort_action = getattr(record, "abort_action", None) if record is not None else None
     error = str(getattr(record, "error", "") or "")
@@ -139,7 +197,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
 
-    mcp_auth = _find(
+    mcp_auth = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "auth", "oauth", "unauthorized", "401"),
     )
@@ -155,7 +213,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
 
-    mcp_session = _find(
+    mcp_session = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "session", "transport", "connect"),
     )
@@ -171,7 +229,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
 
-    memory_error = _find(
+    memory_error = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "memory" and item.get("status") == "error",
     )
@@ -203,7 +261,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
     else:
-        subagent_error = _find(
+        subagent_error = _find_actionable_error(
             timeline,
             lambda item: item.get("phase") == "subagent" and item.get("status") == "error",
         )
@@ -219,7 +277,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
                 )
             )
 
-    tool_error = _find(
+    tool_error = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "tool" and item.get("status") == "error",
     )
@@ -235,7 +293,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
 
-    mcp_tool_error = _find(
+    mcp_tool_error = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "mcp" and item.get("status") == "error" and _contains(item, "tool"),
     )
@@ -251,7 +309,7 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
             )
         )
 
-    model_error = _find(
+    model_error = _find_actionable_error(
         timeline,
         lambda item: item.get("phase") == "model" and item.get("status") == "error",
     )
@@ -280,5 +338,8 @@ def attribute_failure(record: Any | None, timeline: list[dict[str, Any]]) -> dic
         )
 
     if not matches:
-        matches.append(_match("NONE", "runtime", 0.8, "No failure was detected.", [], "No action required."))
+        if status == "success":
+            matches.append(_match("NONE", "runtime", 1.0, "Run completed successfully.", [], "No action required."))
+        else:
+            matches.append(_match("NONE", "runtime", 0.8, "No failure was detected.", [], "No action required."))
     return _response(matches)

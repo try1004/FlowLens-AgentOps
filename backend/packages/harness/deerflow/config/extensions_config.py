@@ -15,9 +15,13 @@ class McpOAuthConfig(BaseModel):
 
     enabled: bool = Field(default=True, description="Whether OAuth token injection is enabled")
     token_url: str = Field(description="OAuth token endpoint URL")
-    grant_type: Literal["client_credentials", "refresh_token"] = Field(
+    grant_type: str = Field(
         default="client_credentials",
         description="OAuth grant type",
+    )
+    discovery_grant_type: Literal["client_credentials", "refresh_token"] | None = Field(
+        default=None,
+        description="Optional grant used only to discover protected MCP tool schemas",
     )
     client_id: str | None = Field(default=None, description="OAuth client ID")
     client_secret: str | None = Field(default=None, description="OAuth client secret")

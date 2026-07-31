@@ -29,10 +29,15 @@ function sourceCopy(mode: "remote" | "replay") {
 export function RunOverview({
   run,
   mode,
+  incidentCause,
 }: {
   run: RunSummary | null;
   mode: "remote" | "replay";
+  incidentCause?: string;
 }) {
+  const hasIncident = run?.status === "success" && Boolean(incidentCause);
+  const displayStatus = hasIncident ? "Success with incident" : run?.status;
+
   return (
     <section
       className="agentops-run-overview px-5 py-4 sm:px-6"
@@ -67,11 +72,16 @@ export function RunOverview({
             </span>
           </span>
           <span
-            className={`${statusClass(run.status)} inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium capitalize`}
+            className={`${hasIncident ? "agentops-status-warning" : statusClass(run.status)} inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium`}
           >
-            <StatusIcon status={run.status} />
-            {run.status}
+            {hasIncident ? <CircleAlert className="size-4" aria-hidden /> : <StatusIcon status={run.status} />}
+            {displayStatus}
           </span>
+          {hasIncident ? (
+            <span className="font-mono text-xs text-[var(--agentops-warning)]">
+              {incidentCause}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </section>

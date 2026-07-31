@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from app.gateway.auth.platform_tokens import (
     AGENTOPS_READ_SCOPES,
+    SQLITE_ANALYTICS_READ_SCOPES,
     TOOLS_DISCOVERY_SCOPE,
     PlatformTokenIssuer,
     PlatformTokenSettings,
@@ -16,9 +17,11 @@ from app.gateway.auth.platform_tokens import (
 )
 from app.gateway.deps import get_local_provider
 
-RUNTIME_DELEGATION_GRANT = (
-    "urn:deerflow:params:oauth:grant-type:runtime-delegation"
-)
+RUNTIME_DELEGATION_GRANT = "urn:deerflow:params:oauth:grant-type:runtime-delegation"
+_RESOURCE_SCOPES: dict[str, tuple[str, ...]] = {
+    "flowlens-inspector": AGENTOPS_READ_SCOPES,
+    "sqlite-analytics": SQLITE_ANALYTICS_READ_SCOPES,
+}
 
 router = APIRouter(tags=["mcp-auth"])
 
@@ -69,6 +72,7 @@ async def issue_mcp_token(
     client_secret: str = Form(...),
     subject_user_id: str | None = Form(default=None),
     origin_run_id: str | None = Form(default=None),
+    resource: str = Form(default="flowlens-inspector"),
 ) -> PlatformTokenResponse:
     """Issue least-privilege service or user-delegated MCP tokens."""
     settings = PlatformTokenSettings.from_env()
@@ -90,10 +94,13 @@ async def issue_mcp_token(
     if not subject_user_id or not origin_run_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "subject_user_id and origin_run_id are required "
-                "for runtime delegation"
-            ),
+            detail=("subject_user_id and origin_run_id are required for runtime delegation"),
+        )
+    scopes = _RESOURCE_SCOPES.get(resource)
+    if scopes is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported MCP resource",
         )
 
     user = await get_local_provider().get_user(subject_user_id)
@@ -109,7 +116,8 @@ async def issue_mcp_token(
             tenant_id=user.tenant_id,
             token_version=user.token_version,
             origin_run_id=origin_run_id,
+            scopes=scopes,
         ),
         expires_in=settings.token_ttl_seconds,
-        scope=" ".join(AGENTOPS_READ_SCOPES),
+        scope=" ".join(scopes),
     )

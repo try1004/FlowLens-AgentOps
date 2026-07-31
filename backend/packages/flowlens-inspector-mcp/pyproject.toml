@@ -1,0 +1,13 @@
+[project]
+name = "flowlens-inspector-mcp"
+version = "0.1.0"
+description = "Read-only FlowLens AgentOps Inspector MCP service"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28.0", "mcp>=1.0.0"]
+
+[project.scripts]
+flowlens-inspector-mcp = "flowlens_inspector_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

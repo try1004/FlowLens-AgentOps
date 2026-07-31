@@ -46,7 +46,11 @@ markers = [
 index-url = "https://pypi.org/simple"
 
 [tool.uv.workspace]
-members = ["packages/harness"]
+members = [
+    "packages/harness",
+    "packages/sqlite-analytics-mcp",
+    "packages/flowlens-inspector-mcp",
+]
 
 [tool.uv.sources]
 deerflow-harness = { workspace = true }

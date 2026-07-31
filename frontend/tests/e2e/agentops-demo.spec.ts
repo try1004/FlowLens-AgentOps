@@ -27,6 +27,58 @@ test("static demo switches diagnostic scenarios", async ({ page }) => {
   expect(clientErrors).toEqual([]);
 });
 
+test("desktop lets users drag the full trace and timeline divider", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /tool error, error/i }).click();
+
+  const divider = page.getByRole("separator", {
+    name: "Resize trace and timeline panels",
+  });
+  const dividerBox = await divider.boundingBox();
+  expect(dividerBox).not.toBeNull();
+  expect(dividerBox?.height).toBeGreaterThanOrEqual(14);
+
+  const tracePanel = page
+    .locator("#agentops-vertical-layout > [data-panel]")
+    .first();
+  const initialSize = await tracePanel.evaluate(
+    (panel) => panel.style.flexGrow,
+  );
+
+  const dragDividerAt = async (xOffset: number) => {
+    const currentDividerBox = await divider.boundingBox();
+    expect(currentDividerBox).not.toBeNull();
+    await page.mouse.move(
+      currentDividerBox!.x + xOffset,
+      currentDividerBox!.y + currentDividerBox!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      currentDividerBox!.x + xOffset,
+      currentDividerBox!.y + currentDividerBox!.height / 2 + 35,
+      { steps: 4 },
+    );
+    await page.mouse.up();
+  };
+
+  await dragDividerAt(8);
+  const leftDragSize = await tracePanel.evaluate(
+    (panel) => panel.style.flexGrow,
+  );
+  expect(leftDragSize).not.toBe(initialSize);
+
+  await dragDividerAt(dividerBox!.width - 8);
+  const rightDragSize = await tracePanel.evaluate(
+    (panel) => panel.style.flexGrow,
+  );
+  expect(rightDragSize).not.toBe(leftDragSize);
+
+  expect(rightDragSize).not.toBe(initialSize);
+});
+
 for (const viewport of viewports) {
   test(`${viewport.name} layout keeps diagnostics usable`, async ({
     page,
@@ -76,7 +128,9 @@ for (const viewport of viewports) {
       await page.getByRole("tab", { name: "Root cause" }).click();
     }
 
-    const rootCause = page.getByLabel("Root Cause");
+    const rootCause = page.getByRole("complementary", {
+      name: "Root Cause",
+    });
     await rootCause.scrollIntoViewIfNeeded();
     await expect(rootCause).toBeVisible();
     await expect(page.getByText("TOOL_ERROR")).toBeVisible();

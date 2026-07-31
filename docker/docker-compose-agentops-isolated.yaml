@@ -1,0 +1,14 @@
+# Isolated runtime state for the FlowLens dual-MCP acceptance stack.
+#
+# This override deliberately keeps the regular development stack untouched. It
+# gives only the `flowlens-agentops` Compose project a clean, ignored local
+# DeerFlow home so an older SQLite schema cannot affect the demo. A bind mount
+# retains sandbox file-tool compatibility during live Agent testing.
+services:
+  gateway:
+    environment:
+      - DEER_FLOW_HOME=/app/.deer-flow
+      - DEER_FLOW_SQLITE_DIR=/app/.deer-flow/data
+      - DEER_FLOW_HOST_BASE_DIR=${DEER_FLOW_ROOT}/backend/.flowlens-agentops
+    volumes:
+      - ${DEER_FLOW_ROOT}/backend/.flowlens-agentops:/app/.deer-flow

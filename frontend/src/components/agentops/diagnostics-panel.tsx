@@ -1,5 +1,6 @@
 import { Download, ExternalLink, FileSearch, Sparkles } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { useDiagnosticsSource } from "@/core/agentops/context";
 import { downloadDiagnostics } from "@/core/agentops/export";
@@ -13,13 +14,16 @@ export function DiagnosticsPanel({
   threadId,
   runId,
   onEvidenceSelect,
+  headerAction,
 }: {
   failure: FailureAttribution;
   threadId: string;
   runId: string;
   onEvidenceSelect: (seq: number) => void;
+  headerAction?: ReactNode;
 }) {
   const source = useDiagnosticsSource();
+  const hasIncident = failure.primary_cause !== "NONE";
   const [explanation, setExplanation] = useState<ExplanationResponse | null>(
     null,
   );
@@ -61,10 +65,13 @@ export function DiagnosticsPanel({
           aria-hidden
         />
         <h2 className="text-sm font-semibold">Root Cause</h2>
+        <span className="ml-auto">{headerAction}</span>
       </div>
 
       <div className="mt-5 flex items-center gap-2">
-        <span className="agentops-status-neutral rounded-md px-2 py-1 text-[10px] font-semibold uppercase">
+        <span
+          className={`${hasIncident ? "agentops-status-danger" : "agentops-status-neutral"} rounded-md px-2 py-1 text-[10px] font-semibold uppercase`}
+        >
           Rule-based
         </span>
         <span className="agentops-muted text-xs tabular-nums">
@@ -72,7 +79,9 @@ export function DiagnosticsPanel({
         </span>
       </div>
 
-      <p className="mt-3 font-mono text-lg font-semibold break-words text-[var(--agentops-accent-ink)]">
+      <p
+        className={`mt-3 font-mono text-lg font-semibold break-words ${hasIncident ? "text-[var(--agentops-danger)]" : "text-[var(--agentops-accent-ink)]"}`}
+      >
         {failure.primary_cause}
       </p>
       <p className="agentops-muted mt-3 text-sm leading-6">

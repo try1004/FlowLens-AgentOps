@@ -3,8 +3,11 @@ import contextvars
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
+from langgraph.prebuilt import ToolNode, ToolRuntime
+from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
 from deerflow.mcp.tools import get_mcp_tools
@@ -110,6 +113,51 @@ def test_sync_wrapper_preserves_runnable_config_injection():
 
     assert result == "result: 42"
     assert captured["thread_id"] == "thread-123"
+
+
+def test_sync_wrapper_preserves_tool_runtime_injection():
+    """Wrapped MCP tools must still receive the run-scoped ToolRuntime."""
+
+    class RuntimeArgs(BaseModel):
+        value: str
+
+    async def mock_coro(value: str, runtime: ToolRuntime) -> str:
+        del value
+        return str(runtime.context["run_id"])
+
+    tool = StructuredTool(
+        name="runtime_probe",
+        description="Verifies injected runtime propagation.",
+        args_schema=RuntimeArgs,
+        func=make_sync_tool_wrapper(mock_coro, "runtime_probe"),
+        coroutine=mock_coro,
+    )
+    node = ToolNode([tool])
+    message = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "runtime_probe",
+                "args": {"value": "probe"},
+                "id": "call-runtime-probe",
+                "type": "tool_call",
+            }
+        ],
+    )
+
+    result = asyncio.run(
+        node.ainvoke(
+            {"messages": [message]},
+            config={
+                "configurable": {
+                    "thread_id": "thread-probe",
+                    "__pregel_runtime": Runtime(context={"run_id": "run-probe"}),
+                }
+            },
+        )
+    )
+
+    assert result["messages"][-1].content == "run-probe"
 
 
 def test_sync_wrapper_preserves_regular_config_argument():

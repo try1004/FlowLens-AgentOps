@@ -125,10 +125,12 @@ export function TraceWaterfall({
   items,
   selectedSeq,
   onSelect,
+  actions,
 }: {
   items: TimelineItem[];
   selectedSeq?: number;
   onSelect?: (item: TimelineItem) => void;
+  actions?: React.ReactNode;
 }) {
   if (items.length === 0) {
     return <EmptyState label="No trace events in this phase" />;
@@ -150,11 +152,14 @@ export function TraceWaterfall({
           <p className="agentops-eyebrow">Execution trace</p>
           <h3 className="mt-1 text-sm font-semibold">Trace Waterfall</h3>
         </div>
-        <span className="agentops-muted text-xs tabular-nums">
-          {rows.length
-            ? durationLabel(traceDuration)
-            : `${items.length} events`}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="agentops-muted text-xs tabular-nums">
+            {rows.length
+              ? durationLabel(traceDuration)
+              : `${items.length} events`}
+          </span>
+          {actions}
+        </div>
       </div>
 
       {rows.length === 0 ? (

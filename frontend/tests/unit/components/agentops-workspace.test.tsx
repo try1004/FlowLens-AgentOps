@@ -7,7 +7,11 @@ import { AgentOpsWorkspace } from "@/components/agentops/agentops-workspace";
 import { DiagnosticsSourceProvider } from "@/core/agentops/context";
 import { createReplayDiagnosticsSource } from "@/core/agentops/replay-source";
 
-function renderWorkspace(initialScenarioId = "success") {
+function renderWorkspace(initialScenarioId = "success", viewportWidth = 1024) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: viewportWidth,
+  });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -85,7 +89,38 @@ describe("AgentOpsWorkspace", () => {
     expect(
       screen.getByRole("dialog", { name: /event 4 details/i }),
     ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /safe metadata/i }));
     expect(screen.getByText("ToolException")).toBeVisible();
+  });
+
+  test("keeps long execution traces in their own scroll region", async () => {
+    renderWorkspace("tool-error");
+
+    expect(
+      await screen.findByRole("region", { name: "Trace events" }),
+    ).toHaveClass("overflow-y-auto");
+  });
+
+  test("exposes desktop workbench focus and layout reset controls", async () => {
+    renderWorkspace("tool-error", 1280);
+
+    expect(
+      await screen.findByRole("button", { name: "Focus trace panel" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Focus timeline panel" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Focus root cause panel" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Reset workbench layout" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("separator", {
+        name: "Resize trace and timeline panels",
+      }),
+    ).toHaveClass("agentops-vertical-resize-handle");
   });
 
   test("keeps selected run and phase filter states accessible", async () => {
@@ -116,6 +151,7 @@ describe("AgentOpsWorkspace", () => {
     expect(
       screen.getByRole("dialog", { name: /event 4 details/i }),
     ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /safe metadata/i }));
     expect(screen.getByText("ToolException")).toBeVisible();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
   });

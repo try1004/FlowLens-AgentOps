@@ -10,7 +10,7 @@ English | [中文](./README_zh.md)
 
 ![FlowLens AgentOps dashboard](./docs/assets/flowlens-agentops-dashboard.png)
 
-[Pages Demo](https://try1004.github.io/FlowLens-AgentOps/) | [Quick Start](#quick-start) | [Architecture](./docs/architecture.md)
+[Pages Demo](https://try1004.github.io/FlowLens-AgentOps/) | [Quick Start](#quick-start) | [Architecture](./docs/architecture.md) | [Dual MCP Validation](./docs/mcp-validation-guide.md)
 
 > Built on [DeerFlow 2.0](https://github.com/bytedance/deer-flow) under the MIT License. DeerFlow provides the Agent runtime, tools, subagents, memory, MCP, sandbox, and application foundation. FlowLens adds the diagnostics and AgentOps product layer described below.
 
@@ -32,6 +32,7 @@ A checkpoint can restore state, but it does not explain why a multi-agent run fa
 - **Root Cause**: rule-based primary cause, evidence links, contributing failures, and remediation guidance.
 - **Replay mode**: success, tool error, subagent timeout, guardrail denial, checkpoint rollback, MCP auth error, and memory error.
 - **Connected mode**: reads the real DeerFlow Gateway and RunEventStore through owner-checked APIs.
+- **Dual MCP validation**: internal SQLite Analytics and FlowLens Inspector services demonstrate bounded read-only data access and user-bound runtime delegation.
 - **Portable delivery**: Next.js route, Vite static build, Docker/Nginx demo, CI, and GitHub Pages workflow.
 
 <img src="./docs/assets/flowlens-agentops-mobile.png" width="280" alt="FlowLens AgentOps mobile Root Cause view" />
@@ -74,6 +75,14 @@ make up
 ```
 
 Open `http://localhost:2026/agentops`. Connected mode requires the normal DeerFlow configuration, authentication, and at least one configured model provider. It uses the same React components and Zod contracts as Replay mode.
+
+### Connected runtime with dual MCP services
+
+The development compose stack can run two internal Streamable HTTP MCP services.
+They use a discovery-only service token for schema loading and a short user/run-bound
+delegated token for each tool call. The full isolated Docker command and validation
+prompts are in the [Dual MCP Validation Guide](./docs/mcp-validation-guide.md)
+and the [Chinese end-to-end test runbook](./docs/flowlens-dual-mcp-test-runbook.zh-CN.md).
 
 ## Diagnostic APIs
 
@@ -155,6 +164,7 @@ The machine-readable result is committed at [flowlens-benchmark.json](./docs/ass
 - [Event schema and instrumentation](./docs/event-schema.md)
 - [Failure attribution rules](./docs/failure-attribution.md)
 - [Replay and Connected demo guide](./docs/demo-guide.md)
+- [Dual MCP validation guide](./docs/mcp-validation-guide.md)
 - [Contributing](./CONTRIBUTING.md)
 - [Changelog](./CHANGELOG.md)
 

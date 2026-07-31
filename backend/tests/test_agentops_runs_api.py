@@ -16,11 +16,11 @@ def _agentops_module():
         pytest.fail("AgentOps run index router is not implemented")
 
 
-def _record(run_id: str, created_at: str):
+def _record(run_id: str, created_at: str, *, status: str = "error"):
     return SimpleNamespace(
         run_id=run_id,
         thread_id=f"thread-{run_id}",
-        status=SimpleNamespace(value="error"),
+        status=SimpleNamespace(value=status),
         created_at=created_at,
         updated_at=created_at,
         model_name="test-model",
@@ -42,6 +42,7 @@ def test_agentops_runs_returns_current_user_rows_and_cursor():
     )
     app = make_authed_test_app()
     app.state.run_manager = manager
+    app.state.run_event_store = SimpleNamespace(list_events=AsyncMock(return_value=[]))
     app.include_router(agentops.router)
 
     with patch.object(agentops, "get_current_user", AsyncMock(return_value="user-1")):
@@ -56,6 +57,7 @@ def test_agentops_runs_returns_current_user_rows_and_cursor():
     assert [row["run_id"] for row in body["items"]] == ["r2"]
     assert body["has_more"] is True
     assert body["next_cursor"]
+    assert body["items"][0]["diagnostic_category"] == "UNKNOWN_RUNTIME_ERROR"
     manager.list_recent.assert_awaited_once_with(
         user_id="user-1",
         tenant_id="default",
@@ -81,3 +83,46 @@ def test_agentops_runs_rejects_malformed_cursor_before_store_access():
 
     assert response.status_code == 422
     manager.list_recent.assert_not_awaited()
+
+
+def test_agentops_runs_exposes_unrecovered_diagnostic_incidents():
+    agentops = _agentops_module()
+    manager = SimpleNamespace(
+        list_recent=AsyncMock(
+            return_value=[
+                _record(
+                    "run-incident",
+                    "2026-01-02T00:00:00+00:00",
+                    status="success",
+                )
+            ]
+        )
+    )
+    event_store = SimpleNamespace(
+        list_events=AsyncMock(
+            return_value=[
+                {
+                    "seq": 6,
+                    "event_type": "mcp.tool.error",
+                    "category": "error",
+                    "content": "ValueError",
+                    "metadata": {
+                        "server_name": "sqlite_analytics",
+                        "tool_name": "schema_overview",
+                    },
+                    "created_at": "2026-01-02T00:00:01+00:00",
+                }
+            ]
+        )
+    )
+    app = make_authed_test_app()
+    app.state.run_manager = manager
+    app.state.run_event_store = event_store
+    app.include_router(agentops.router)
+
+    with patch.object(agentops, "get_current_user", AsyncMock(return_value="user-1")):
+        with TestClient(app) as client:
+            response = client.get("/api/agentops/runs")
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["diagnostic_category"] == "MCP_TOOL_ERROR"

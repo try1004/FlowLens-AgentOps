@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     ignores: [
       ".next",
+      "dist-agentops-demo",
       "src/components/ui/**",
       "src/components/ai-elements/**",
       "*.js",

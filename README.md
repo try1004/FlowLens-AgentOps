@@ -176,7 +176,7 @@ FlowLens does not claim authorship of the DeerFlow runtime modules. See [NOTICE]
 | Gate                               | Result                                                             |
 | ---------------------------------- | ------------------------------------------------------------------ |
 | Focused backend FlowLens/API suite | 58 tests passed on 2026-07-31                                     |
-| Frontend Vitest suite              | 232 tests passed on 2026-07-31                                    |
+| Frontend Vitest suite              | 234 tests passed on 2026-07-31                                    |
 | Frontend quality gate              | ESLint, TypeScript, Next production build, and Vite Replay build passed on 2026-07-31 |
 | Real MCP integration probe         | `ToolNode -> delegated OAuth token -> SQLite schema tool` completed locally |
 | Next and static Replay Playwright  | 5 tests passed across route, desktop, tablet, and mobile workflows |

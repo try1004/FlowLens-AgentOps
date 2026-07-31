@@ -9,6 +9,17 @@ function metadataValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function metadataString(
+  metadata: TimelineItem["metadata"],
+  keys: string[],
+): string | null {
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return null;
+}
+
 export function EventDetailSheet({
   item,
   onClose,
@@ -23,6 +34,12 @@ export function EventDetailSheet({
   }, [item?.seq]);
 
   if (!item) return null;
+  const isMcp = item.phase === "mcp";
+  const mcpServer = isMcp
+    ? (metadataString(item.metadata, ["server_name", "server", "mcp_server"]) ??
+      "Not reported")
+    : null;
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/25"
@@ -55,7 +72,9 @@ export function EventDetailSheet({
           <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3">
             <dt className="agentops-muted">Phase</dt>
             <dd className="capitalize">{item.phase}</dd>
-            <dt className="agentops-muted">Component</dt>
+            <dt className="agentops-muted">
+              {isMcp ? "MCP tool" : "Component"}
+            </dt>
             <dd className="break-words">{item.component}</dd>
             <dt className="agentops-muted">Status</dt>
             <dd className="capitalize">{item.status}</dd>
@@ -72,6 +91,20 @@ export function EventDetailSheet({
               {item.parent_span_id ?? "--"}
             </dd>
           </dl>
+
+          {isMcp ? (
+            <div className="agentops-divider border-y py-4">
+              <h3 className="agentops-eyebrow">MCP context</h3>
+              <dl className="mt-3 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3">
+                <dt className="agentops-muted">Server</dt>
+                <dd className="font-mono text-xs break-all">{mcpServer}</dd>
+                <dt className="agentops-muted">Tool lifecycle</dt>
+                <dd className="font-mono text-xs break-all">
+                  {item.event_type}
+                </dd>
+              </dl>
+            </div>
+          ) : null}
 
           <div>
             <h3 className="agentops-eyebrow">Summary</h3>

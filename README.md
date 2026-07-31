@@ -10,7 +10,7 @@ English | [中文](./README_zh.md)
 
 ![FlowLens AgentOps dashboard](./docs/assets/flowlens-agentops-dashboard.png)
 
-[Pages Demo](https://try1004.github.io/FlowLens-AgentOps/) | [Quick Start](#quick-start) | [Architecture](./docs/architecture.md) | [Dual MCP Validation](./docs/mcp-validation-guide.md)
+[Pages Demo](https://try1004.github.io/FlowLens-AgentOps/) | [Quick Start](#quick-start) | [Architecture](./docs/architecture.md) | [Dual MCP Validation](./docs/mcp-validation-guide.md) | [Maintainer Handoff](./now.md)
 
 > Built on [DeerFlow 2.0](https://github.com/bytedance/deer-flow) under the MIT License. DeerFlow provides the Agent runtime, tools, subagents, memory, MCP, sandbox, and application foundation. FlowLens adds the diagnostics and AgentOps product layer described below.
 
@@ -45,6 +45,14 @@ The diagnostics path is read-only: it does not mutate checkpoints, prompts, RunR
 
 ## Quick Start
 
+### Choose a mode
+
+| Mode | What it proves | Requirements | URL |
+| --- | --- | --- | --- |
+| Replay | Dashboard interactions and deterministic synthetic failure scenarios | Node.js or Docker; no model key | `http://localhost:5173` or `http://localhost:4173` |
+| Connected Runtime | Real DeerFlow runs emitted into the AgentOps event pipeline | Normal DeerFlow configuration, account, and model provider | `http://localhost:2026/agentops` |
+| Connected + dual MCP | Runtime delegation, read-only SQLite Analytics MCP, and FlowLens Inspector MCP | Docker Desktop plus the Connected Runtime requirements | `http://localhost:2027/agentops` |
+
 ### No-key Replay with pnpm
 
 ```bash
@@ -67,6 +75,14 @@ make flowlens-demo
 
 Open `http://localhost:4173`, then stop it with `make flowlens-stop`.
 
+On Windows without `make`, run the Compose command directly:
+
+```powershell
+docker compose -f docker/docker-compose-flowlens-demo.yaml up --build
+```
+
+Press `Ctrl+C` to stop the foreground Replay container.
+
 ### Connected DeerFlow runtime
 
 ```bash
@@ -78,11 +94,36 @@ Open `http://localhost:2026/agentops`. Connected mode requires the normal DeerFl
 
 ### Connected runtime with dual MCP services
 
-The development compose stack can run two internal Streamable HTTP MCP services.
-They use a discovery-only service token for schema loading and a short user/run-bound
-delegated token for each tool call. The full isolated Docker command and validation
-prompts are in the [Dual MCP Validation Guide](./docs/mcp-validation-guide.md)
-and the [Chinese end-to-end test runbook](./docs/flowlens-dual-mcp-test-runbook.zh-CN.md).
+The development stack runs two internal-only Streamable HTTP MCP services:
+
+- **SQLite Analytics MCP** exposes schema inspection and `SELECT`-only local demonstration-data queries.
+- **FlowLens Inspector MCP** queries owner-checked diagnostic data through the Gateway.
+
+Schemas are discovered with a restricted service token. A real tool invocation receives a short-lived token bound to the current `user_id` and `run_id`; the model never receives that token.
+
+From the repository root in PowerShell:
+
+```powershell
+$env:DEER_FLOW_ROOT = (Get-Location).Path
+$env:HOME = $env:USERPROFILE
+$env:DEER_FLOW_CONTAINER_PREFIX = "flowlens-agentops"
+$env:DEER_FLOW_HTTP_PORT = "2027"
+
+docker compose -p flowlens-agentops `
+  -f docker/docker-compose-dev.yaml `
+  -f docker/docker-compose-agentops-isolated.yaml `
+  up -d --build --remove-orphans frontend gateway nginx sqlite-analytics flowlens-inspector
+
+Invoke-RestMethod http://localhost:2027/health
+```
+
+Open `http://localhost:2027/`, sign in, then open `http://localhost:2027/agentops`. To exercise the real SQLite path, start a new chat and send:
+
+```text
+Use the SQLite Analytics MCP to inspect the available schema, describe the agent_runs table, then count runs by status. Execute read-only SQL only, state the SQL used, and label the result as local demonstration data.
+```
+
+The selected Run should show MCP events in Timeline and an `MCP > 0` metric. The [Dual MCP Validation Guide](./docs/mcp-validation-guide.md) and [Chinese end-to-end runbook](./docs/flowlens-dual-mcp-test-runbook.zh-CN.md) cover expected evidence, policy-rejection cases, and shutdown.
 
 ## Diagnostic APIs
 
@@ -134,8 +175,10 @@ FlowLens does not claim authorship of the DeerFlow runtime modules. See [NOTICE]
 
 | Gate                               | Result                                                             |
 | ---------------------------------- | ------------------------------------------------------------------ |
-| Focused backend FlowLens/API suite | 53 tests passed                                                    |
-| Frontend Vitest suite              | 219 tests passed                                                   |
+| Focused backend FlowLens/API suite | 58 tests passed on 2026-07-31                                     |
+| Frontend Vitest suite              | 232 tests passed on 2026-07-31                                    |
+| Frontend quality gate              | ESLint, TypeScript, Next production build, and Vite Replay build passed on 2026-07-31 |
+| Real MCP integration probe         | `ToolNode -> delegated OAuth token -> SQLite schema tool` completed locally |
 | Next and static Replay Playwright  | 5 tests passed across route, desktop, tablet, and mobile workflows |
 | Secret scan                        | No high-confidence credentials in Git-tracked files                |
 | In-process diagnostics benchmark   | 2,000 events, 20 iterations, median 24.7578 ms, P95 36.5606 ms     |
@@ -165,6 +208,8 @@ The machine-readable result is committed at [flowlens-benchmark.json](./docs/ass
 - [Failure attribution rules](./docs/failure-attribution.md)
 - [Replay and Connected demo guide](./docs/demo-guide.md)
 - [Dual MCP validation guide](./docs/mcp-validation-guide.md)
+- [Chinese dual MCP end-to-end runbook](./docs/flowlens-dual-mcp-test-runbook.zh-CN.md)
+- [Maintainer handoff and next steps](./now.md)
 - [Contributing](./CONTRIBUTING.md)
 - [Changelog](./CHANGELOG.md)
 

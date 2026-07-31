@@ -34,4 +34,28 @@ describe("EventDetailSheet", () => {
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("tool_name")).toBeVisible();
   });
+
+  test("summarizes MCP service and tool context before raw metadata", () => {
+    render(
+      <EventDetailSheet
+        item={{
+          ...item,
+          phase: "mcp",
+          event_type: "mcp.tool.end",
+          component: "sqlite_analytics_query_readonly",
+          metadata: {
+            server_name: "sqlite-analytics",
+            tool_name: "sqlite_analytics_query_readonly",
+          },
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("MCP context")).toBeVisible();
+    expect(screen.getByText("MCP tool")).toBeVisible();
+    expect(screen.getByText("sqlite-analytics")).toBeVisible();
+    expect(screen.getByText("Tool lifecycle")).toBeVisible();
+    expect(screen.getAllByText("mcp.tool.end")).toHaveLength(2);
+  });
 });
